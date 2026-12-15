@@ -1,6 +1,6 @@
 // CI: asks the bundled llama-server (with the pinned model) the same way the app does, through the app's
 // own planner code, and fails unless each loose sentence becomes the expected kind of steps.
-import { localPlanner } from '../src/core/llm.ts'
+import { localPlanner, localWriter } from '../src/core/llm.ts'
 
 const plan = localPlanner('http://127.0.0.1:39281', () => [])
 const cases = [
@@ -17,5 +17,9 @@ for (const [text, ok] of cases) {
   if (!good) bad++
   console.log(`${good ? 'ok  ' : 'FAIL'} ${text} -> ${JSON.stringify(steps)} (${Date.now() - t0} ms)`)
 }
+const t1 = Date.now()
+const letter = await localWriter('http://127.0.0.1:39281')('write a short letter to my manager asking for leave tomorrow')
+console.log(`${letter && letter.length > 80 ? 'ok  ' : 'FAIL'} write a letter (${Date.now() - t1} ms):\n${letter}`)
+if (!letter || letter.length < 80) bad += 2
 // A small model can miss one wording; more than one means the AI or its prompt broke.
 if (bad > 1) process.exit(1)
