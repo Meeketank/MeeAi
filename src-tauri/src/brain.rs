@@ -84,7 +84,8 @@ fn busy() -> bool { matches!(status().state.as_str(), "downloading" | "checking"
 
 /// Gets the models if needed and starts both servers, in the background; progress goes out as events.
 pub fn prepare(app: AppHandle) {
-    if busy() { return }
+    // The CI self-test checks the app, not a 1.3 GB download.
+    if busy() || std::env::var_os("MEEAI_SELFTEST").is_some() { return }
     std::thread::spawn(move || if let Err(e) = run(&app) { set(&app, Brain { state: "error".into(), error: e, ..Default::default() }) });
 }
 
