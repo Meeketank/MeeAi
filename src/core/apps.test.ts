@@ -71,3 +71,14 @@ describe('open X that is not an app', () => {
     expect(s.log.at(-1)?.text ?? '').toMatch(/could not find an app or a button/)
   })
 })
+
+describe('the built-in AI reads what the rules got wrong', () => {
+  it('re-reads "open X" when X is no app and nothing on screen matches', async () => {
+    const b = new MockBridge()
+    const s = new Session({ bridge: b, rules: () => parseRules(''), confirm: async () => true, pace: () => 0, settle: FAST,
+      plan: async () => [{ kind: 'key', combo: 'Ctrl+End' }] })
+    await s.say('open the very bottom of this page'); await done(s)
+    expect(b.calls).toContain('key:Ctrl+End')
+    expect(b.calls.some((c) => c.startsWith('open:') || c.startsWith('launch:'))).toBe(false)
+  })
+})

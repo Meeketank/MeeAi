@@ -51,7 +51,7 @@ function general(): HTMLElement {
     h('div', { class: 'card' }, h('h3', {}, t('Language')),
       h('div', { class: 'fields' },
         h('label', { class: 'field' }, t('Interface language'), sel([['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.uiLang, (v) => { update({ uiLang: v as 'en' | 'hi' }); location.reload() })),
-        h('label', { class: 'field' }, t('Voice engine'), sel([['auto', t('Local whisper if running, else Windows speech')], ['windows', t('Windows speech (sent to Microsoft)')], ['whisper', t('Local whisper only (private)')]], s.speechEngine, (v) => update({ speechEngine: v as 'auto' | 'windows' | 'whisper' }))),
+        h('label', { class: 'field' }, t('Voice engine'), sel([['auto', t('Best available: Windows speech, else MeeAi private voice')], ['windows', t('Windows speech only (fastest, sent to Microsoft)')], ['whisper', t('MeeAi private voice only (stays on this PC)')]], s.speechEngine, (v) => update({ speechEngine: v as 'auto' | 'windows' | 'whisper' }))),
         h('label', { class: 'field' }, t('Speech language'), sel([['auto', 'Auto: English and Hindi'], ['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.speechLang, (v) => update({ speechLang: v as 'auto' | 'en' | 'hi' })))),
       h('p', { class: 'muted' }, 'Commands work in English, Hindi and Hinglish, typed or spoken: "notepad kholo phir namaste likho", "सेव पर क्लिक करो". For Hindi speech use a multilingual whisper model (ggml-small.bin, not .en). Spoken Hindi replies need the Hindi voice from Windows Settings, Time and language, Speech.')),
     h('div', { class: 'card' }, h('h3', {}, 'Speed'),

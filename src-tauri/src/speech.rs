@@ -77,7 +77,7 @@ pub mod imp {
     }
 
     /// Tries online, then offline. Errors read "message|settings page".
-    pub fn start(app: AppHandle, lang: &str, offline_only: bool) -> Result<(), String> {
+    pub fn start(app: AppHandle, lang: &str, offline_only: bool, allow_offline: bool) -> Result<(), String> {
         stop();
         GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mic = r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
@@ -87,6 +87,7 @@ pub mod imp {
         let online = if offline_only { Err("switched off after it stopped.".to_string()) } else { match blocked() { Some((msg, _)) => Err(msg), None => start_online(app.clone(), lang) } };
         match online {
             Ok(()) => { let _ = app.emit("meeai://speech-engine", "online"); Ok(()) }
+            Err(e1) if !allow_offline => Err(format!("{e1}|ms-settings:privacy-speech")),
             Err(e1) => match start_offline(app.clone(), lang) {
                 Ok(()) => { let _ = app.emit("meeai://speech-engine", "offline"); Ok(()) }
                 Err(e2) => Err(format!("Voice could not start. Windows online speech: {e1} Offline speech: {e2}|ms-settings:privacy-speech")),
@@ -221,13 +222,13 @@ try {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    pub fn start(_: AppHandle, _: &str, _: bool) -> Result<(), String> { Err("Windows speech is only available on Windows.".into()) }
+    pub fn start(_: AppHandle, _: &str, _: bool, _: bool) -> Result<(), String> { Err("Windows speech is only available on Windows.".into()) }
     pub fn stop() {}
 }
 
 #[tauri::command]
-pub async fn speech_start(app: AppHandle, lang: String, offline: Option<bool>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || imp::start(app, &lang, offline.unwrap_or(false))).await.map_err(|e| e.to_string())?
+pub async fn speech_start(app: AppHandle, lang: String, offline: Option<bool>, allow_offline: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || imp::start(app, &lang, offline.unwrap_or(false), allow_offline.unwrap_or(true))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

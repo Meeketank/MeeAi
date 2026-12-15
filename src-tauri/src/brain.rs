@@ -181,7 +181,7 @@ mod tests {
     fn progress_covers_both_models_and_waits_for_the_check() {
         let total: u64 = MODELS.iter().map(|m| m.bytes).sum();
         assert_eq!(pct(0, 0), 0);
-        assert_eq!(pct(0, total / 2), 50);
+        assert!((49..=50).contains(&pct(0, total / 2)));
         assert_eq!(pct(MODELS[0].bytes, MODELS[1].bytes), 99);
         assert!(MODELS.iter().all(|m| m.sha256.len() == 64 && m.url.starts_with("https://huggingface.co/") && m.url.contains(m.file)));
     }

@@ -248,11 +248,15 @@ function heard(text: string, final: boolean) {
   changed()
 }
 
-/** Local whisper when its server answers, otherwise the speech built into Windows (person's choice, 2026-12-15). */
+/**
+ * Which voice listens first. Windows online speech is the fastest (words appear while you talk), so it
+ * leads; MeeAi's own private voice (whisper, bundled) takes over when Windows speech is off or fails,
+ * and leads for Hindi. A whisper server the person runs themselves is used as before.
+ */
 async function whisperUp(): Promise<boolean> {
   if (settings().speechEngine === 'windows') return false
-  if (view.brain.stt_url) return true
   if (settings().speechEngine === 'whisper') return true
+  if (view.brain.stt_url) return settings().speechLang === 'hi'
   try { await fetch(settings().sttUrl, { signal: AbortSignal.timeout(600) }); return true } catch { return false }
 }
 const WIN_LANG = { auto: 'auto', en: 'en-IN', hi: 'hi-IN' } as const
@@ -301,12 +305,19 @@ export async function setListening(on: boolean) {
     engine = 'windows'
     view.listening = true; syncAura(); publish()
     void watchMic()
-    try { await invoke('speech_start', { lang: lang(), offline: offlineOnly }) } catch (e) {
+    try { await invoke('speech_start', { lang: lang(), offline: offlineOnly, allow_offline: !view.brain.stt_url }) } catch (e) {
       const [msg, page] = String(e).split('|')
-      await setListening(false); voiceFail(msg, page ?? '')
+      await setListening(false)
+      // Windows speech refused: MeeAi's private voice takes over by itself.
+      if (view.brain.stt_url) { caption("Windows speech is off, so I'm using MeeAi's private voice.", 'me'); return startWhisper() }
+      voiceFail(msg, page ?? '')
     }
     return
   }
+  return startWhisper()
+}
+
+async function startWhisper() {
   engine = 'whisper'
   voice = new VoiceListener({
     sttUrl: () => view.brain.stt_url || settings().sttUrl,
@@ -317,6 +328,7 @@ export async function setListening(on: boolean) {
   })
   await voice.start()
   view.listening = !!voice.active
+  syncAura()
 
   publish()
 }
@@ -332,9 +344,10 @@ void bus.on<{ ok: boolean; engine?: string; error?: string }>('meeai://speech-en
     const [msg, page] = String(e).split('|')
     await setListening(false); voiceFail(msg, page || 'ms-settings:privacy-speech')
   }
+  if (p?.engine === 'online' && !p.ok && view.brain.stt_url) { caption(`${p.error} Switching to MeeAi's private voice.`, 'me'); await setListening(false); return startWhisper() }
   if (p?.engine === 'online' && !p.ok && !offlineOnly) { offlineOnly = true; caption(`${p.error} Switching to offline voice.`, 'me') }
   if (restarts.length > 4) return fail(`Voice keeps stopping. ${p?.error || ''}`.trim() + '|ms-settings:sound')
-  await invoke('speech_start', { lang: lang(), offline: offlineOnly }).catch(fail)
+  await invoke('speech_start', { lang: lang(), offline: offlineOnly, allow_offline: !view.brain.stt_url }).catch(fail)
 })
 void bus.on<string>('meeai://speech-engine', (e) => caption(e === 'offline' ? 'Listening (offline Windows voice, English).' : 'Listening.', 'me'))
 

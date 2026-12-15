@@ -88,18 +88,18 @@ export class Session {
   /** Turns a sentence into steps: offline reader first, local model only for what it cannot read. */
   private async understand(t: string): Promise<Action[]> {
     let parsed = parse(t)
-    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions)
+    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, null, t)
     // Not a known command: read it against what is on screen right now.
     const screen = await this.o.bridge.screen().catch(() => null)
     if (screen) parsed = parse(t, screenFallback(screen))
-    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, screen)
+    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, screen, t)
     const ctx = screen ? summarize(screen) : undefined
     if (this.o.plan) this.tell('Let me think about that.')
     const planned = this.o.plan ? await this.o.plan(t, ctx).catch(() => null) : null
     if (planned?.length) return this.checkOpens(planned, screen)
     if (parsed.actions.length) {
       this.note('warn', `I could not read: ${parsed.unknown.join('; ')}. I will do the rest.`)
-      return this.checkOpens(parsed.actions, screen)
+      return this.checkOpens(parsed.actions, screen, t)
     }
     this.note('warn', 'I could not turn that into steps. Try short steps like: open notepad, then type "hello".')
     return []
@@ -109,7 +109,7 @@ export class Session {
    * "open X" where X is no app on this PC is usually a button or tile on screen ("open blank document"):
    * click it. If it is neither, ask with the closest apps, or say so, instead of guessing a program name.
    */
-  private async checkOpens(actions: Action[], screen?: ScreenInfo | null): Promise<Action[]> {
+  private async checkOpens(actions: Action[], screen?: ScreenInfo | null, sentence?: string): Promise<Action[]> {
     const b = this.o.bridge
     if (!b.apps || !actions.some((a) => a.kind === 'open' && !direct(a.app))) return actions
     const out: Action[] = []
@@ -121,6 +121,12 @@ export class Session {
       screen ??= await b.screen().catch(() => null)
       const onScreen = screen && screenFallback(screen)(`open ${a.app}`)
       if (onScreen?.[0]?.kind === 'click') { out.push(...onScreen); continue }
+      // The rules read it wrong: let the built-in AI read the whole sentence (once).
+      if (sentence && this.o.plan) {
+        this.tell('Let me think about that.')
+        const planned = await this.o.plan(sentence, screen ? summarize(screen) : undefined).catch(() => null)
+        if (planned?.length && !planned.some((p) => p.kind === 'open' && p.app.toLowerCase() === a.app.toLowerCase())) return this.checkOpens(planned, screen)
+      }
       const near = list.map((e) => ({ e, s: nameScore(e.name, a.app) })).filter((x) => x.s >= 0.45).sort((x, y) => y.s - x.s).slice(0, 3)
       if (near.length && this.o.choose) {
         const i = await this.o.choose(`I have no app called "${a.app}". Did you mean one of these?`, near.map((x) => x.e.name))
