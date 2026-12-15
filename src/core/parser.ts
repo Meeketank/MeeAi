@@ -61,6 +61,9 @@ function clause(c: string): Action[] | null {
   }
   if ((m = s.match(/^(?:switch|go|go back|return|come back)\s+to\s+(?:the\s+)?(.+?)(?:\s+window)?$/i))) return [{ kind: 'switch', app: cleanApp(m[1]).replace(/^(spreadsheet|workbook)$/, 'excel').replace(/^(document)$/, 'winword').replace(/^(browser)$/, 'msedge') }]
   if ((m = s.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+)$/i))) return [{ kind: 'open', app: cleanApp(m[1]) }]
+  // "type hello in the search box", "enter my name in the Name field": click the field, then type.
+  if ((m = s.match(/^(?:type|write|enter|fill)\s+["“']?(.+?)["”']?\s+(?:in|into|on)\s+(?:the\s+)?(.+?)\s+(box|field|bar)$/i)) || (m = s.match(/^(?:type|write|enter)\s+["“']?(.+?)["”']?\s+(?:in|into)\s+(?:the\s+)?(search|address bar|subject|to)$/i)))
+    return [{ kind: 'click', target: { name: m[2], role: 'edit' } }, { kind: 'type', text: m[1] }]
   if ((m = s.match(/^(?:type|write|enter)\s+["“'](.+)["”']$/i)) || (m = s.match(/^(?:type|write|enter)\s+(.+)$/i)))
     return [{ kind: 'type', text: m[1] }]
   if ((m = s.match(/^search(?: for)?\s+(.+)$/i))) return [{ kind: 'key', combo: 'Ctrl+L' }, { kind: 'type', text: m[1] }, { kind: 'key', combo: 'Enter' }]
@@ -81,12 +84,13 @@ function tidy(s: string): string {
 }
 
 /** Splits quoted text away first so "type 'a, then b'" stays whole. */
-export function parse(input: string): Parsed {
+/** fallback reads a clause the rules do not know, using what is on screen (see general.ts). */
+export function parse(input: string, fallback?: (clause: string) => Action[] | null): Parsed {
   input = fromHindi(input)
   // A table or a list of slide points uses ; between rows, so everything after its keyword stays one clause.
   const block = input.match(/^(.*?)(?:,?\s+(?:then|and then)\s+|^)((?:enter|make|create|type)\s+(?:a\s+)?table\s*:?.+|(?:add|write)\s+(?:slide\s+)?(?:text|points?|bullets?)\s+.+)$/is)
   if (block) {
-    const head = block[1].trim() ? parse(block[1]) : { actions: [], unknown: [] }
+    const head = block[1].trim() ? parse(block[1], fallback) : { actions: [], unknown: [] }
     const tail = officeClause(block[2])
     return tail ? { actions: [...head.actions, ...tail], unknown: head.unknown } : { actions: head.actions, unknown: [...head.unknown, block[2]] }
   }
@@ -97,7 +101,7 @@ export function parse(input: string): Parsed {
   const unknown: string[] = []
   for (const p of parts) {
     const restored = p.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)])
-    const r = clause(restored)
+    const r = clause(restored) ?? fallback?.(restored.trim()) ?? null
     if (r) actions.push(...r)
     else unknown.push(restored.trim())
   }

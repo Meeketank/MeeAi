@@ -48,12 +48,12 @@ export interface Located { best: Control | null; confidence: number; ambiguous: 
  * (name, role, enabled state, what worked before) and says how sure it is.
  * When two different controls score nearly the same, it reports them instead of guessing.
  */
-export function locate(controls: Control[], want: string, kind: Action['kind'], learned: (c: Control) => number = () => 0): Located {
+export function locate(controls: Control[], want: string, kind: Action['kind'], learned: (c: Control) => number = () => 0, role?: string): Located {
   const cands: Candidate[] = []
   for (const c of controls) {
     const ns = nameScore(c.name, want)
     if (ns < 0.45) continue
-    let score = ns + roleFit(c.role, kind) + learned(c)
+    let score = ns + roleFit(c.role, kind) + learned(c) + (role && c.role === role ? 0.2 : 0)
     if (c.enabled === false) score -= 0.4
     if (c.password) score -= 1
     cands.push({ control: c, score })

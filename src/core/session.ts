@@ -1,4 +1,5 @@
 import { direct, findApp } from './apps'
+import { screenFallback } from './general'
 import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdict } from './types'
 import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
@@ -70,12 +71,13 @@ export class Session {
 
   /** Turns a sentence into steps: offline reader first, local model only for what it cannot read. */
   private async understand(t: string): Promise<Action[]> {
-    const parsed = parse(t)
+    let parsed = parse(t)
     if (parsed.actions.length && !parsed.unknown.length) return parsed.actions
-    let ctx: string | undefined
-    if (this.o.plan) {
-      try { ctx = summarize(await this.o.bridge.screen()) } catch { /* planning still works without it */ }
-    }
+    // Not a known command: read it against what is on screen right now.
+    const screen = await this.o.bridge.screen().catch(() => null)
+    if (screen) parsed = parse(t, screenFallback(screen))
+    if (parsed.actions.length && !parsed.unknown.length) return parsed.actions
+    const ctx = screen ? summarize(screen) : undefined
     const planned = this.o.plan ? await this.o.plan(t, ctx).catch(() => null) : null
     if (planned?.length) return planned
     if (parsed.actions.length) {
@@ -252,10 +254,10 @@ export class Session {
     const want = t.name ?? ''
     if (!want) return null
     const learned = this.o.memory ? bonus(this.o.memory.get(), screen.process, want) : () => 0
-    let res = locate(screen.controls, want, a.kind, learned)
+    let res = locate(screen.controls, want, a.kind, learned, t.role)
     if (!res.best) {
       const read = await this.o.bridge.ocr().catch(() => [] as Control[])
-      res = locate(read, want, a.kind)
+      res = locate(read, want, a.kind, undefined, t.role)
     }
     if (!res.best) return null
     if (ask && res.ambiguous.length > 1 && this.o.choose) {
