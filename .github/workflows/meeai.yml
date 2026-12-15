@@ -56,6 +56,35 @@ jobs:
           foreach ($d in 'llama', 'whisper') { Copy-Item C:\Windows\System32\msvcp140*.dll, C:\Windows\System32\vcruntime140*.dll "src-tauri/$d/" }
           src-tauri/whisper/whisper-server.exe --help | Select-Object -First 2
           if ($LASTEXITCODE -eq -1073741515) { throw 'whisper-server is missing a DLL' }
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: models-qwen25-1.5b-q4km-whisper-small-q51
+      # The same pinned models the installer downloads, run through the bundled servers: the AI must turn a
+      # loose sentence into valid steps, and the voice server must hear a spoken sentence.
+      - name: Check the built-in AI and voice end to end
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force models | Out-Null
+          $m = @(
+            @{ f='qwen2.5-1.5b-instruct-q4_k_m.gguf'; u='https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf'; h='6A1A2EB6D15622BF3C96857206351BA97E1AF16C30D7A74EE38970E434E9407E' },
+            @{ f='ggml-small-q5_1.bin'; u='https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin'; h='AE85E4A935D7A567BD102FE55AFC16BB595BDB618E11B2FC7591BC08120411BB' })
+          foreach ($x in $m) {
+            $p = "models/$($x.f)"
+            if (-not (Test-Path $p)) { curl.exe -sSfL --retry 5 -o $p $x.u }
+            if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $x.h) { throw "$($x.f) checksum mismatch" }
+          }
+          $llm = Start-Process src-tauri/llama/llama-server.exe -ArgumentList '-m','models/qwen2.5-1.5b-instruct-q4_k_m.gguf','-c','4096','--host','127.0.0.1','--port','39281' -PassThru -WindowStyle Hidden
+          $stt = Start-Process src-tauri/whisper/whisper-server.exe -ArgumentList '-m','models/ggml-small-q5_1.bin','-l','auto','--host','127.0.0.1','--port','39282' -PassThru -WindowStyle Hidden
+          for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:39281/health -UseBasicParsing).StatusCode -eq 200) { break } } catch {}; Start-Sleep 1 }
+          node scripts/ai-check.mjs
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile("$env:RUNNER_TEMP\say.wav"); $s.Speak('open notepad and type hello'); $s.Dispose()
+          $t0 = Get-Date
+          $r = curl.exe -s -F "file=@$env:RUNNER_TEMP\say.wav" -F response_format=json -F language=auto http://127.0.0.1:39282/inference
+          "whisper heard: $r in $(((Get-Date) - $t0).TotalSeconds) s"
+          Stop-Process -Id $llm.Id, $stt.Id -ErrorAction SilentlyContinue
+          if ($r -notmatch 'notepad') { throw 'the voice server did not hear the sentence' }
       - run: npm run typecheck
       - run: npm test
       # Includes a smoke test of the real Windows paths (screen read, app list, launch) with time limits.
