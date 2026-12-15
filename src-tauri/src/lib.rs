@@ -110,7 +110,7 @@ fn aura(app: AppHandle, on: bool, mode: String, edge: Option<bool>) {
         if on {
             fit_overlay(&w);
             let _ = w.set_ignore_cursor_events(true);
-            let _ = w.show();
+            show_quiet(&w);
         }
         let _ = w.emit("aura", serde_json::json!({ "on": on, "mode": mode, "edge": edge.unwrap_or(true) }));
     }
@@ -124,7 +124,7 @@ fn annotate(app: AppHandle, x: i32, y: i32, label: String) {
     if let Some(w) = overlay(&app) {
         fit_overlay(&w);
         let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
+        show_quiet(&w);
         let _ = w.emit("annotate", Note { x, y, label });
     }
 }
@@ -135,7 +135,7 @@ fn annotate_marks(app: AppHandle, marks: Vec<Note>) {
     if let Some(w) = overlay(&app) {
         fit_overlay(&w);
         let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
+        show_quiet(&w);
         let _ = w.emit("marks", marks);
     }
 }
@@ -198,6 +198,23 @@ fn read_text(app: AppHandle, name: String) -> Result<String, String> {
     if name.contains(['/', '\\']) || name.starts_with('.') { return Err("Bad file name.".into()); }
     let dir = data_dir(app)?;
     std::fs::read_to_string(std::path::Path::new(&dir).join(name)).map_err(|e| e.to_string())
+}
+
+/// Shows the overlay without taking keyboard focus. A plain show() activates the window, which took
+/// keys away from the app being typed into (CI lost "hello f" of "hello from MeeAi" this way).
+fn show_quiet(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let h = windows::Win32::Foundation::HWND(h.0 as _);
+        unsafe {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        }
+        return;
+    }
+    let _ = w.show();
 }
 
 fn show_main_window(app: &AppHandle) {

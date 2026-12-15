@@ -18,6 +18,23 @@ pub mod imp {
 
     static ACTIVE: Mutex<Option<SpeechRecognizer>> = Mutex::new(None);
     static OFFLINE: Mutex<Option<std::process::Child>> = Mutex::new(None);
+    /// Each start or stop bumps this; events from an older recognizer are dropped, so stopping or
+    /// restarting never shows up as "voice stopped" and starts another restart.
+    static GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    fn gen() -> u32 { GEN.load(std::sync::atomic::Ordering::SeqCst) }
+
+    /// Why an online session ended, in plain words. Empty for a normal end (silence) that just restarts.
+    pub fn end_reason(status: i32) -> &'static str {
+        match status {
+            1 | 2 => "Windows online speech does not support this language.",
+            3 => "Windows online speech could not set up dictation.",
+            4 => "The microphone sound is too quiet or noisy for Windows online speech.",
+            6 => "Windows online speech stopped for an unknown reason.",
+            9 => "Windows online speech lost its internet connection.",
+            10 => "Windows online speech cannot use the microphone (check Let desktop apps access your microphone).",
+            _ => "",
+        }
+    }
 
     /// Known speech HRESULTs in plain words. Windows often has no text for them ("The text associated
     /// with this error code could not be found"), so the code is always shown too.
@@ -60,13 +77,14 @@ pub mod imp {
     }
 
     /// Tries online, then offline. Errors read "message|settings page".
-    pub fn start(app: AppHandle, lang: &str) -> Result<(), String> {
+    pub fn start(app: AppHandle, lang: &str, offline_only: bool) -> Result<(), String> {
         stop();
+        GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mic = r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
         if reg(mic, "Value").as_deref() == Some("Deny") || reg(&format!(r"{mic}\NonPackaged"), "Value").as_deref() == Some("Deny") {
             return Err("Windows is blocking the microphone for desktop apps. Turn on Microphone access and Let desktop apps access your microphone.|ms-settings:privacy-microphone".into());
         }
-        let online = match blocked() { Some((msg, _)) => Err(msg), None => start_online(app.clone(), lang) };
+        let online = if offline_only { Err("switched off after it stopped.".to_string()) } else { match blocked() { Some((msg, _)) => Err(msg), None => start_online(app.clone(), lang) } };
         match online {
             Ok(()) => { let _ = app.emit("meeai://speech-engine", "online"); Ok(()) }
             Err(e1) => match start_offline(app.clone(), lang) {
@@ -122,13 +140,15 @@ try {
             Some(Ok(l)) => { let _ = child.kill(); return Err(l.trim_start_matches("E|").to_string()) }
             _ => { let _ = child.kill(); return Err("the helper stopped without saying why".into()) }
         }
+        let mine = gen();
         std::thread::spawn(move || {
             let mut error = String::new();
             for l in lines.map_while(Result::ok) {
+                if gen() != mine { return }
                 if let Some(t) = l.strip_prefix("F|") { let _ = app.emit("meeai://speech", serde_json::json!({ "text": t, "final": true })); }
                 else if let Some(e) = l.strip_prefix("E|") { error = format!("Offline speech stopped: {e}"); }
             }
-            let _ = app.emit("meeai://speech-end", serde_json::json!({ "ok": false, "error": error }));
+            if gen() == mine { let _ = app.emit("meeai://speech-end", serde_json::json!({ "ok": false, "engine": "offline", "error": error })); }
         });
         *OFFLINE.lock().unwrap() = Some(child);
         Ok(())
@@ -171,10 +191,13 @@ try {
             Ok(())
         })).map_err(err)?;
         let a = app.clone();
+        let mine = gen();
         session.Completed(&TypedEventHandler::new(move |_, args: windows::core::Ref<SpeechContinuousRecognitionCompletedEventArgs>| {
-            let status = args.ok()?.Status()?;
-            // Long silence or a dropped connection ends the session; tell the app so the glow stops.
-            let _ = a.emit("meeai://speech-end", serde_json::json!({ "ok": status == SpeechRecognitionResultStatus::Success }));
+            if gen() != mine { return Ok(()) }
+            let status = args.ok()?.Status()?.0;
+            // Long silence ends a session normally (restart); anything else carries its reason so the app can switch to offline.
+            let reason = end_reason(status);
+            let _ = a.emit("meeai://speech-end", serde_json::json!({ "ok": reason.is_empty(), "engine": "online", "error": if reason.is_empty() { String::new() } else { format!("{reason} (status {status})") } }));
             Ok(())
         })).map_err(err)?;
         // Keep listening through pauses; the person ends it with the hotkey.
@@ -186,6 +209,7 @@ try {
     }
 
     pub fn stop() {
+        GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Some(mut c) = OFFLINE.lock().unwrap().take() { let _ = c.kill(); }
         if let Some(r) = ACTIVE.lock().unwrap().take() {
             if let Ok(s) = r.ContinuousRecognitionSession() { let _ = s.StopAsync().and_then(|op| op.join()); }
@@ -197,13 +221,13 @@ try {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    pub fn start(_: AppHandle, _: &str) -> Result<(), String> { Err("Windows speech is only available on Windows.".into()) }
+    pub fn start(_: AppHandle, _: &str, _: bool) -> Result<(), String> { Err("Windows speech is only available on Windows.".into()) }
     pub fn stop() {}
 }
 
 #[tauri::command]
-pub async fn speech_start(app: AppHandle, lang: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || imp::start(app, &lang)).await.map_err(|e| e.to_string())?
+pub async fn speech_start(app: AppHandle, lang: String, offline: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || imp::start(app, &lang, offline.unwrap_or(false))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

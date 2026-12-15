@@ -188,7 +188,10 @@ mod imp {
     pub fn mark_own_input() { OWN_INPUT.store(last_input(), Ordering::SeqCst); }
     pub fn user_took_over() -> bool {
         let own = OWN_INPUT.load(Ordering::SeqCst);
-        own != 0 && last_input() != own
+        // Clicks on MeeAi's own windows (Stop, Open settings, an answer) are not taking over the PC.
+        let mut fg = 0u32;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut fg)); }
+        own != 0 && last_input() != own && fg != std::process::id()
     }
 
     pub fn open_app(app: &str) -> Result<(), String> {

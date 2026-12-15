@@ -1,4 +1,5 @@
 import { bus, cmd } from './native'
+import { invoke } from '@tauri-apps/api/core'
 import { h, icon } from './ui/dom'
 import type { Ask } from './controller'
 import { t } from './i18n'
@@ -51,7 +52,7 @@ bus.on<{ state: string; last: string; ask: Ask | null; listening: boolean; holdi
   mic.classList.toggle('hot', s.listening)
   // A voice problem says what to change and opens the right Windows page.
   fix.classList.toggle('hidden', !s.voiceError)
-  fix.replaceChildren(...(s.voiceError ? [h('span', {}, s.voiceError), s.fix ? h('button', { class: 'btn small', onclick: () => void bus.emit('meeai://command', { text: `open ${s.fix}`, mode: 'do' }) }, t('Open settings')) : null].filter(Boolean) as HTMLElement[] : []))
+  fix.replaceChildren(...(s.voiceError ? [h('span', {}, s.voiceError), s.fix ? h('button', { class: 'btn small', onclick: () => void invoke('open_app', { app: s.fix }).catch(() => {}) }, t('Open settings')) : null].filter(Boolean) as HTMLElement[] : []))
   // Finished and not listening: the bar gets out of the way unless you are typing in it.
   clearTimeout(autoHide)
   if (['done', 'stopped', 'failed'].includes(s.state) && !s.listening && !s.voiceError && !input.value) autoHide = window.setTimeout(() => void cmd.hideBar(), 2500)

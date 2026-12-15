@@ -1,5 +1,5 @@
 import { h, icon } from './dom'
-import { view, run, stop, setListening, holdStart, holdEnd, type Mode } from '../controller'
+import { view, run, stop, openFix, setListening, holdStart, holdEnd, type Mode } from '../controller'
 import { t } from '../i18n'
 
 const STATE_TEXT: Record<string, string> = {
@@ -49,6 +49,6 @@ export function commandBox(onRun?: () => void): HTMLElement {
       h('button', { class: 'btn primary', onclick: go }, icon('send'), t('Go')),
       busy() ? h('button', { class: 'btn danger', onclick: stop }, icon('stop'), t('Stop')) : null,
     ),
-    view.voiceError ? h('div', { class: 'cmdsub' }, h('span', { class: 'err' }, view.voiceError), view.voiceFix ? h('button', { class: 'btn small', onclick: () => void run(`open ${view.voiceFix}`) }, t('Open settings')) : null) : null,
+    view.voiceError ? h('div', { class: 'cmdsub' }, h('span', { class: 'err' }, view.voiceError), view.voiceFix ? h('button', { class: 'btn small', onclick: () => openFix(view.voiceFix) }, t('Open settings')) : null) : null,
   )
 }

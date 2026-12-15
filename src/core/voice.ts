@@ -157,6 +157,33 @@ export class VoiceListener {
   }
 }
 
+/** Why the microphone could not open, in plain words, with the Windows page that fixes it. */
+export function micProblem(name: string): { error: string; fix: string } {
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return { error: 'No microphone was found. Plug one in, or choose it in Windows Settings, Sound, Input.', fix: 'ms-settings:sound' }
+  if (name === 'NotReadableError' || name === 'AbortError') return { error: 'The microphone is busy or its driver failed. Close other apps that record, then try again.', fix: 'ms-settings:sound' }
+  return { error: 'Microphone access was refused. Click Allow when MeeAi asks, and turn on "Let desktop apps access your microphone".', fix: 'ms-settings:privacy-microphone' }
+}
+
+/**
+ * Opens the microphone inside MeeAi itself: the first time this shows the permission prompt, and while
+ * listening it gives a live level, so the person sees that they are heard whichever engine is listening.
+ */
+export async function micMeter(onLevel: (l: number) => void): Promise<{ stop: () => void } | { error: string; fix: string }> {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const ctx = new AudioContext()
+    await ctx.resume().catch(() => {})
+    const an = ctx.createAnalyser()
+    an.fftSize = 1024
+    ctx.createMediaStreamSource(stream).connect(an)
+    const buf = new Float32Array(an.fftSize)
+    const timer = window.setInterval(() => { an.getFloatTimeDomainData(buf); onLevel(Math.min(1, rms(buf) * 12)) }, 60)
+    return { stop: () => { clearInterval(timer); stream.getTracks().forEach((t) => t.stop()); void ctx.close() } }
+  } catch (e) {
+    return micProblem((e as { name?: string })?.name ?? '')
+  }
+}
+
 /** Speaks with a voice that is installed in Windows. Cloud voices are skipped so nothing leaves the PC. */
 export function speak(text: string) {
   const synth = window.speechSynthesis

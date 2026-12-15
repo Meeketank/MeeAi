@@ -4,7 +4,7 @@ import { parseRules, notes } from './core/rules'
 import { localPlanner } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord } from './core/parser'
-import { VoiceListener, speak } from './core/voice'
+import { VoiceListener, speak, micMeter } from './core/voice'
 import { dictationCommand } from './core/dictation'
 import type { LogEntry, SessionState } from './core/types'
 import { bridge, bus, cmd, inTauri } from './native'
@@ -246,21 +246,53 @@ async function whisperUp(): Promise<boolean> {
 }
 const WIN_LANG = { auto: 'auto', en: 'en-IN', hi: 'hi-IN' } as const
 
+/** Live level for the Windows engines, and a check that the microphone sends any sound at all. */
+let meter: { stop: () => void } | null = null
+let loudest = 0
+let silenceTimer = 0
+/** Online speech ended with a fault once: offline is used until MeeAi restarts. */
+let offlineOnly = false
+const lang = () => WIN_LANG[settings().speechLang]
+
+function voiceFail(msg: string, fix = '') { view.voiceError = msg; view.voiceFix = fix; publish() }
+
+/** Runs beside the recognizer, never in its way: the level, the permission prompt, and the silence check. */
+async function watchMic() {
+  // A permission prompt waiting in the hidden window would never be seen: bring the window up for it.
+  const prompt = window.setTimeout(() => { void cmd.showMain().catch(() => {}); caption('MeeAi needs your microphone. Click Allow.', 'me') }, 2500)
+  const m = await micMeter((l) => {
+    loudest = Math.max(loudest, l); level(l)
+    if (l > 0.02 && view.voiceError.startsWith('I hear no sound')) voiceFail('')
+  })
+  clearTimeout(prompt)
+  if (!view.listening) { if (!('error' in m)) m.stop(); return }
+  if ('error' in m) return voiceFail(m.error, m.fix)
+  meter = m
+  loudest = 0
+  // Digital silence (not a quiet room) means a muted or blocked microphone: say so instead of waiting forever.
+  clearTimeout(silenceTimer)
+  silenceTimer = window.setTimeout(() => {
+    if (view.listening && loudest < 0.004) voiceFail('I hear no sound at all from the microphone. Check it is not muted and is the input chosen in Windows Settings, Sound.', 'ms-settings:sound')
+  }, 7000)
+}
+
 export async function setListening(on: boolean) {
   view.voiceError = ''; view.voiceFix = ''
   if (!on) {
     voice?.stop(); voice = null
+    meter?.stop(); meter = null; clearTimeout(silenceTimer)
     if (engine === 'windows') await invoke('speech_stop').catch(() => {})
     engine = null
-    view.listening = false; view.holding = false; view.level = 0; syncAura(); publish(); return
+    view.listening = false; view.holding = false; level(0); syncAura(); publish(); return
   }
   if (view.listening) return
   if (inTauri() && !(await whisperUp())) {
     engine = 'windows'
     view.listening = true; syncAura(); publish()
-    try { await invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }) } catch (e) {
+    void watchMic()
+    try { await invoke('speech_start', { lang: lang(), offline: offlineOnly }) } catch (e) {
       const [msg, page] = String(e).split('|')
-      engine = null; view.listening = false; view.voiceError = msg; view.voiceFix = page ?? ''; syncAura(); publish()
+      await setListening(false); voiceFail(msg, page ?? '')
     }
     return
   }
@@ -269,27 +301,29 @@ export async function setListening(on: boolean) {
     sttUrl: () => settings().sttUrl,
     language: () => settings().speechLang,
     onLevel: level,
-    onError: (m) => { view.voiceError = m; view.voiceFix = /microphone|permission|NotAllowed/i.test(m) ? 'ms-settings:privacy-microphone' : ''; view.listening = false; publish() },
+    onError: (m) => { view.listening = false; voiceFail(m, /microphone|permission|NotAllowed/i.test(m) ? 'ms-settings:privacy-microphone' : '') },
     onText: heard,
   })
   await voice.start()
   view.listening = !!voice.active
+
   publish()
 }
 
 void bus.on<{ text: string; final: boolean }>('meeai://speech', (p) => heard(p.text, p.final))
-// Windows ends a session after long silence or a network drop; keep listening until the person stops it.
+// Windows ends a session after long silence: restart it. A fault in online speech switches to offline at once.
 // Restarts are capped so a recognizer that keeps dying shows its reason instead of looping.
 let restarts: number[] = []
-void bus.on<{ ok: boolean; error?: string }>('meeai://speech-end', async (p) => {
+void bus.on<{ ok: boolean; engine?: string; error?: string }>('meeai://speech-end', async (p) => {
   if (engine !== 'windows' || !view.listening) return
   restarts = [...restarts.filter((t) => Date.now() - t < 30000), Date.now()]
   const fail = async (e: unknown) => {
-    await setListening(false)
-    const [msg, page] = String(e).split('|'); view.voiceError = msg; view.voiceFix = page ?? 'ms-settings:privacy-speech'; publish()
+    const [msg, page] = String(e).split('|')
+    await setListening(false); voiceFail(msg, page || 'ms-settings:privacy-speech')
   }
-  if (restarts.length > 4) return fail(p?.error || 'Voice keeps stopping. Check the microphone in Windows Settings, Sound.|ms-settings:sound')
-  await invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }).catch(fail)
+  if (p?.engine === 'online' && !p.ok && !offlineOnly) { offlineOnly = true; caption(`${p.error} Switching to offline voice.`, 'me') }
+  if (restarts.length > 4) return fail(`Voice keeps stopping. ${p?.error || ''}`.trim() + '|ms-settings:sound')
+  await invoke('speech_start', { lang: lang(), offline: offlineOnly }).catch(fail)
 })
 void bus.on<string>('meeai://speech-engine', (e) => caption(e === 'offline' ? 'Listening (offline Windows voice, English).' : 'Listening.', 'me'))
 
@@ -338,6 +372,9 @@ void bus.on<{ text: string; mode?: Mode }>('meeai://command', (p) => void run(p.
 void bus.on<{ ok: boolean }>('meeai://answer', (p) => answer(p.ok))
 
 /** CI runs the installed exe with MEEAI_SELFTEST set: do that task for real, report how it ended, quit. */
+/** Opens the Windows page that fixes a voice problem, straight away (not as a task, so nothing pauses). */
+export const openFix = (page: string) => void bridge.openApp(page).catch(() => {})
+
 export async function selfTest() {
   const task = await invoke<string | null>('selftest').catch(() => null)
   if (!task) return
