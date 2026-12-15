@@ -66,7 +66,7 @@ function general(): HTMLElement {
       check('Say what I am doing aloud ("Opening Word", "One moment, it is loading")', s.speakStatus, (v) => update({ speakStatus: v })),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
-      check('Glow around the screen edge while listening or working', s.aura, (v) => update({ aura: v })),
+      check('Glow around the screen edge while listening or working', s.edgeGlow, (v) => update({ edgeGlow: v })),
       check('Live captions of what I hear and do', s.captions, (v) => update({ captions: v })),
       h('p', { class: 'muted' }, 'Press Ctrl+Alt+Space to start listening and again to stop. Commands run as you say them.'),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),

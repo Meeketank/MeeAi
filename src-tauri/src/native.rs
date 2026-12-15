@@ -327,6 +327,14 @@ mod imp {
         }
         let title = window_title(fg);
         let process = process_name(fg);
+        // A COM failure (an app that closed mid-read, a window run as administrator, a dead UIA proxy such as
+        // 0x80010012) must not end the task: drop the cached automation object, try once more, then carry on
+        // with no controls so on-screen text reading takes over.
+        let controls = read_controls(fg).or_else(|_| { UIA.with(|c| *c.borrow_mut() = None); read_controls(fg) }).unwrap_or_default();
+        Ok(ScreenInfo { window_title: title, process, controls })
+    }
+
+    fn read_controls(fg: HWND) -> Result<Vec<Control>, String> {
         let mut controls = Vec::new();
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -366,7 +374,7 @@ mod imp {
                 if controls.len() >= 600 { break }
             }
         }
-        Ok(ScreenInfo { window_title: title, process, controls })
+        Ok(controls)
     }
     unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
         let out = &mut *(l.0 as *mut Vec<HWND>);

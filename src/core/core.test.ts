@@ -145,7 +145,7 @@ describe('llm', () => {
 
 import { variables, fill, addPlaybook, findByName } from './playbooks'
 import { receipt } from './audit'
-import { encodeWav, Vad } from './voice'
+import { encodeWav, Vad, clean } from './voice'
 import { trustFor } from './trust'
 
 describe('extras', () => {
@@ -202,6 +202,27 @@ describe('extras', () => {
     const loud = new Float32Array(320).fill(0.2), quiet = new Float32Array(320)
     expect([v.push(loud), v.push(loud)]).toEqual([null, 'start'])
     expect([v.push(quiet), v.push(quiet), v.push(quiet)]).toEqual([null, null, 'end'])
+  })
+  it('a steady fan never counts as speech, a voice over it does', () => {
+    const v = new Vad()
+    const fan = new Float32Array(320).fill(0.03), voice = new Float32Array(320).fill(0.25)
+    for (let i = 0; i < 3000; i++) expect(v.push(fan)).toBeNull()
+    const ev = Array.from({ length: 6 }, () => v.push(voice))
+    expect(ev.at(-1)).toBe('start')
+    // Noise that started the detector cannot keep it open for ever.
+    const w = new Vad()
+    w.push(new Float32Array(320).fill(0.001))
+    const ends = Array.from({ length: 4000 }, () => w.push(fan))
+    expect(ends).toContain('start')
+    expect(ends.lastIndexOf('end')).toBeGreaterThan(ends.indexOf('start'))
+  })
+  it('drops what whisper makes up from noise', () => {
+    expect(clean(' Thank you.')).toBe('')
+    expect(clean('[BLANK_AUDIO]')).toBe('')
+    expect(clean('(fan whirring)')).toBe('')
+    expect(clean('♪ ♪')).toBe('')
+    expect(clean('open notepad')).toBe('open notepad')
+    expect(clean('thank you for the mail, reply to Ravi')).toBe('thank you for the mail, reply to Ravi')
   })
 })
 

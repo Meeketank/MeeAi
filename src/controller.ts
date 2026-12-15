@@ -66,13 +66,13 @@ function syncAura() {
   const busyNow = ['running', 'waiting', 'paused'].includes(view.state)
   // The top pill shows whenever MeeAi is on; the edge glow only when the Aura setting is on.
   const mode = view.state === 'waiting' ? 'asking' : busyNow ? 'acting' : view.holding || view.listening ? (view.dictating ? 'dictating' : 'listening') : 'off'
-  const key = `${mode}:${settings().aura}`
+  const key = `${mode}:${settings().edgeGlow}`
   if (key === auraMode || !inTauri()) { auraMode = key; return }
   auraMode = key
-  void invoke('aura', { on: mode !== 'off', mode, edge: settings().aura })
+  void invoke('aura', { on: mode !== 'off', mode, edge: settings().edgeGlow })
 }
 function caption(text: string, kind: 'you' | 'me') {
-  if (settings().aura && settings().captions) void bus.emit('caption', { text, kind })
+  if (settings().captions) void bus.emit('caption', { text, kind })
 }
 
 let lastLevelSent = 0

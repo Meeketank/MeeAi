@@ -18,15 +18,25 @@ export function rms(frame: Float32Array): number {
   return Math.sqrt(s / (frame.length || 1))
 }
 
-/** Energy based speech detector with a short hangover so pauses inside a sentence do not cut it. */
+/**
+ * Energy based speech detector with a short hangover so pauses inside a sentence do not cut it.
+ * It learns the room's steady noise (a fan, an AC) and only counts sound well above it as speech.
+ */
 export class Vad {
   speaking = false
   private quiet = 0
   private loud = 0
-  constructor(public threshold = 0.015, private startFrames = 3, private endFrames = 35) {}
+  /** Running estimate of background noise, learned while nobody is speaking. */
+  floor = -1
+  constructor(public threshold = 0.015, private startFrames = 6, private endFrames = 35) {}
   /** Feed one 20 ms frame. Returns 'start' or 'end' when the state changes. */
   push(frame: Float32Array): 'start' | 'end' | null {
-    const hot = rms(frame) > this.threshold
+    const e = rms(frame)
+    // Starts from the first frame, falls fast to a quieter room and rises slowly, so it follows the
+    // steady noise between words. Rising a little even mid-speech means a fan can never hold it open.
+    if (this.floor < 0) this.floor = Math.min(e, 0.02) // capped so speaking at once still counts
+    else this.floor = e < this.floor ? this.floor * 0.9 + e * 0.1 : this.floor + (e - this.floor) * (this.speaking ? 0.002 : 0.01)
+    const hot = e > Math.max(this.threshold, this.floor * 3)
     if (!this.speaking) {
       this.loud = hot ? this.loud + 1 : 0
       if (this.loud >= this.startFrames) { this.speaking = true; this.quiet = 0; return 'start' }
@@ -56,7 +66,14 @@ async function transcribe(url: string, audio: Float32Array, language = 'auto'): 
   const r = await fetch(`${url.replace(/\/$/, '')}/inference`, { method: 'POST', body: form })
   if (!r.ok) throw new Error('The speech engine did not answer.')
   const j = await r.json()
-  return String(j.text ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim()
+  return clean(String(j.text ?? ''))
+}
+
+/** Whisper turns noise into stock phrases from its training videos. These alone are never a command. */
+const NOISE = /^(thank you|thanks|thanks for watching|thank you for watching|please subscribe|subscribe|you|bye|okay|ok|hmm+|uh+|um+|so|music|applause|silence|the end|\.+|\W*)$/i
+export function clean(text: string): string {
+  const t = text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g, '').replace(/\s+/g, ' ').trim()
+  return NOISE.test(t.replace(/[.!?,]+$/g, '').trim()) ? '' : t
 }
 
 /**

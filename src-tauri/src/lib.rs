@@ -274,11 +274,10 @@ pub fn run() {
                 .with_shortcuts([summon_key, stop_key, listen_key])
                 .expect("shortcuts")
                 .with_handler(move |app, sc, ev| {
-                    // Summon key: press once to open the bar and start listening, press again to stop.
+                    // Listen key: press once to start listening, again to stop. Only the top pill shows; typing is in the main window.
                     if *sc == summon_key {
                         if ev.state() == ShortcutState::Pressed {
                             if HELD.swap(true, Ordering::SeqCst) { return; } // key repeat
-                            summon(app);
                             let _ = app.emit("meeai://listen-toggle", ());
                         } else {
                             HELD.store(false, Ordering::SeqCst);

@@ -35,7 +35,7 @@ export interface Settings {
   actWhileSpeaking: boolean
   uiLang: 'en' | 'hi'
   /** Glowing screen edge while listening or working. */
-  aura: boolean
+  edgeGlow: boolean
   /** Live captions of what you said and what MeeAi is doing. */
   captions: boolean
   /** Language passed to the speech engine. auto lets it detect English or Hindi. */
@@ -67,7 +67,7 @@ export const DEFAULTS: Settings = {
   memory: {},
   actWhileSpeaking: true,
   uiLang: 'en',
-  aura: true,
+  edgeGlow: false,
   captions: true,
   speechLang: 'auto',
   speechEngine: 'auto',

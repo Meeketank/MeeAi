@@ -47,6 +47,7 @@ pub mod imp {
             0x8004_5523 => "Windows speech is not supported for this language.",
             0x8007_000E => "Windows ran out of memory starting speech.",
             0x8001_0106 => "Speech was started on a thread Windows does not allow.",
+            0x8001_0012 | 0x8001_0108 | 0x8007_06BA | 0x8007_06BE => "The Windows speech service stopped responding.",
             _ => "",
         }
     }
@@ -113,7 +114,7 @@ try {
   [Console]::WriteLine('R|' + $ri.Culture.Name)
   while ($true) {
     try { $r = $e.Recognize([TimeSpan]::FromSeconds(20)) } catch { if ($env:MEEAI_WAV) { break } else { throw } }
-    if ($r -and $r.Text) { [Console]::WriteLine('F|' + $r.Text) }
+    if ($r -and $r.Text -and $r.Confidence -ge 0.5) { [Console]::WriteLine('F|' + $r.Text) }
     elseif ($env:MEEAI_WAV) { break }
   }
 } catch { [Console]::WriteLine('E|' + $_.Exception.Message); exit 1 }
@@ -187,6 +188,9 @@ try {
             let res = args.ok()?.Result()?;
             if res.Status()? == SpeechRecognitionResultStatus::Success {
                 let text = res.Text().map(|h| String::from_utf16_lossy(&h))?;
+                // A fan, traffic or a TV comes back as Rejected or as one or two Low-confidence words.
+                let conf = res.Confidence().map(|c| c.0).unwrap_or(0);
+                if !keep(conf, &text) { return Ok(()) }
                 if !text.trim().is_empty() { let _ = a.emit("meeai://speech", serde_json::json!({ "text": text, "final": true })); }
             }
             Ok(())
@@ -207,6 +211,11 @@ try {
         session.StartAsync().and_then(|op| op.join()).map_err(err)?;
         *ACTIVE.lock().unwrap() = Some(r);
         Ok(())
+    }
+
+    /// Confidence: 0 High, 1 Medium, 2 Low, 3 Rejected.
+    pub fn keep(conf: i32, text: &str) -> bool {
+        conf < 2 || (conf == 2 && text.split_whitespace().count() >= 3)
     }
 
     pub fn stop() {
