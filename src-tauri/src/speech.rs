@@ -114,7 +114,7 @@ try {
   [Console]::WriteLine('R|' + $ri.Culture.Name)
   while ($true) {
     try { $r = $e.Recognize([TimeSpan]::FromSeconds(20)) } catch { if ($env:MEEAI_WAV) { break } else { throw } }
-    if ($r -and $r.Text -and $r.Confidence -ge 0.5) { [Console]::WriteLine('F|' + $r.Text) }
+    if ($r -and $r.Text -and $r.Confidence -ge 0.3) { [Console]::WriteLine('F|' + $r.Text) }
     elseif ($env:MEEAI_WAV) { break }
   }
 } catch { [Console]::WriteLine('E|' + $_.Exception.Message); exit 1 }
@@ -215,7 +215,7 @@ try {
 
     /// Confidence: 0 High, 1 Medium, 2 Low, 3 Rejected.
     pub fn keep(conf: i32, text: &str) -> bool {
-        conf < 2 || (conf == 2 && text.split_whitespace().count() >= 3)
+        conf < 2 || (conf == 2 && text.split_whitespace().count() >= 2)
     }
 
     pub fn stop() {

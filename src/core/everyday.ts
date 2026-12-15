@@ -18,6 +18,8 @@ const WEB: Record<string, string> = {
   'whatsapp web': 'https://web.whatsapp.com', whatsapp: 'https://web.whatsapp.com', 'outlook web': 'https://outlook.office.com/mail', outlook: 'https://outlook.office.com/mail',
   chatgpt: 'https://chatgpt.com', twitter: 'https://x.com', x: 'https://x.com', 'new tab': 'about:blank',
 }
+/** A name that is clearly a website: a known web app or a domain. */
+export const isWebName = (name: string) => { const n = name.trim().toLowerCase(); return !!WEB[n] || /\.[a-z]{2,}(\/|$)/.test(n) }
 export function site(name: string): string | null {
   const n = name.trim().toLowerCase().replace(/^(?:the|my)\s+/, '').replace(/\s+(?:website|site|web|page)$/, '')
   if (WEB[n]) return WEB[n] === 'about:blank' ? null : WEB[n]

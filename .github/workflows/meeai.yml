@@ -83,7 +83,7 @@ jobs:
           if ($full -notmatch '18556686752' -or $full -notmatch '6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0') { throw "the full brain file is not where MeeAi downloads it from: $full" }
           # Every option the app passes for the bigger brains must exist in this llama.cpp build.
           $help = (src-tauri/llama/llama-server.exe --help 2>&1) -join "`n"
-          foreach ($o in '--cpu-moe', '--device', '-ngl', '--parallel', '--fit-target', '--reasoning') { if ($help -notmatch [regex]::Escape($o)) { throw "llama-server has no $o option" } }
+          foreach ($o in '--cpu-moe\b', '--device\b', '-ngl\b', '--parallel\b', '--fit\s', '--fit-target\b', '--reasoning\s') { if ($help -notmatch $o) { throw "llama-server has no $o option" } }
           # Same arguments the app uses on a PC without a big graphics card.
           $llm = Start-Process src-tauri/llama/llama-server.exe -ArgumentList '-m','models/Qwen3.5-4B-Q4_K_M.gguf','-c','4096','--parallel','1','-ngl','0','--device','none','--reasoning','off','--host','127.0.0.1','--port','39281' -PassThru -WindowStyle Hidden
           $stt = Start-Process src-tauri/whisper/whisper-server.exe -ArgumentList '-m','models/ggml-small-q5_1.bin','-l','auto','-nf','--host','127.0.0.1','--port','39282' -PassThru -WindowStyle Hidden

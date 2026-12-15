@@ -1,7 +1,7 @@
 import type { Action } from './types'
 import { fromHindi, HINDI_STOP } from './hindi'
 import { officeClause } from './office'
-import { everydayClause, site } from './everyday'
+import { everydayClause, isWebName, site } from './everyday'
 import { pcClause } from './pc'
 
 export interface Parsed {
@@ -139,8 +139,9 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
     }
     // "open chrome and go to youtube": the site opens in that browser.
     const browser = prev?.kind === 'open' && /^(?:google chrome|chrome|microsoft edge|edge|msedge|firefox|brave|opera|vivaldi)$/i.test(prev.app) ? prev.app : null
-    const goTo = restored.match(/^(?:go to|open|visit)\s+(.+)$/i)
-    if (browser && goTo && site(goTo[1])) r = [{ kind: 'open', app: site(goTo[1])! }]
+    // "go to/visit X" is always a site; "open X" only for a known web app or a domain, so "open word" still opens Word.
+    const goTo = restored.match(/^(go to|visit|open)\s+(.+)$/i)
+    if (browser && goTo && site(goTo[2]) && (goTo[1].toLowerCase() !== 'open' || isWebName(goTo[2]))) r = [{ kind: 'open', app: site(goTo[2])! }]
     // "open chrome and google X": any web link that follows a browser opens in that browser, in place of a blank window.
     if (browser && r?.length === 1 && r[0].kind === 'open' && /^https?:/.test(r[0].app) && !r[0].in) { actions.pop(); r = [{ ...r[0], in: browser }] }
     if (r) actions.push(...r)

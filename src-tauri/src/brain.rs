@@ -212,7 +212,7 @@ pub fn brain_args(which: usize, model: &str, gpu: bool, threads: &str) -> Vec<St
     match (gpu, which == FULL) {
         (true, true) => a.extend(["-ngl", "99", "--cpu-moe"].map(String::from)),
         // llama.cpp places as many layers on the card as fit, leaving 512 MB for Windows and other apps.
-        (true, false) => a.extend(["--fit-target", "512"].map(String::from)),
+        (true, false) => a.extend(["-ngl", "auto", "--fit", "on", "--fit-target", "512"].map(String::from)),
         (false, _) => a.extend(["-ngl", "0", "--device", "none"].map(String::from)),
     }
     // Qwen3.5 thinks before answering by default; MeeAi needs the answer at once.

@@ -62,6 +62,8 @@ describe('sites in a browser and mail drafts in one breath', () => {
   it('opens a site in a named browser', () => {
     expect(parse('open youtube in edge').actions).toEqual([{ kind: 'open', app: 'https://www.youtube.com', in: 'edge' }])
     expect(parse('open chrome and go to youtube').actions).toEqual([{ kind: 'open', app: 'https://www.youtube.com', in: 'chrome' }])
+    expect(parse('open chrome and open gmail').actions).toEqual([{ kind: 'open', app: 'https://mail.google.com', in: 'chrome' }])
+    expect(parse('open chrome and open word').actions).toEqual([{ kind: 'open', app: 'chrome' }, { kind: 'open', app: 'winword' }])
     expect(parse('open amazon.in on firefox').actions).toEqual([{ kind: 'open', app: 'https://amazon.in', in: 'firefox' }])
   })
   it('keeps the plain cases', () => {
