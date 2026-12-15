@@ -44,14 +44,14 @@ export function extractJson(text: string): unknown {
 
 /** Planner backed by a llama.cpp style server on 127.0.0.1 (OpenAI compatible). Returns null when unreachable. */
 export function localPlanner(baseUrl: string, notes: () => string[], fetcher: typeof fetch = fetch) {
-  return async (text: string): Promise<Action[] | null> => {
+  return async (text: string, screen?: string): Promise<Action[] | null> => {
     if (!baseUrl || !isLoopback(baseUrl)) return null
     const rules = notes().length ? `\nThe person's preferences:\n- ${notes().join('\n- ')}` : ''
     try {
       const res = await fetcher(`${baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ temperature: 0, max_tokens: 400, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: text }] }),
+        body: JSON.stringify({ temperature: 0, max_tokens: 400, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: screen ? `On screen now:\n${screen}\n\nInstruction: ${text}` : text }] }),
         signal: AbortSignal.timeout(20000),
       })
       if (!res.ok) return null

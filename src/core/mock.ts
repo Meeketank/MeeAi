@@ -11,6 +11,8 @@ export class MockBridge implements Bridge {
   ]
   takeOver = false
   async screen(): Promise<ScreenInfo> { return { windowTitle: this.title, process: 'notepad', controls: this.controls } }
+  ocrLines: Control[] = []
+  async ocr() { return this.ocrLines }
   async openApp(a: string) { this.calls.push(`open:${a}`) }
   async click(x: number, y: number, b: string, d: boolean) { this.calls.push(`click:${x},${y},${b},${d}`) }
   async typeText(t: string) { this.calls.push(`type:${t}`) }

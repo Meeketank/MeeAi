@@ -1,0 +1,151 @@
+import { isStopWord } from './parser'
+
+/** 16-bit mono WAV, the format whisper.cpp expects. */
+export function encodeWav(samples: Float32Array, rate = 16000): Uint8Array {
+  const out = new Uint8Array(44 + samples.length * 2)
+  const v = new DataView(out.buffer)
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVEfmt ')
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true)
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true)
+  return out
+}
+
+export function rms(frame: Float32Array): number {
+  let s = 0
+  for (const x of frame) s += x * x
+  return Math.sqrt(s / (frame.length || 1))
+}
+
+/** Energy based speech detector with a short hangover so pauses inside a sentence do not cut it. */
+export class Vad {
+  speaking = false
+  private quiet = 0
+  private loud = 0
+  constructor(public threshold = 0.015, private startFrames = 3, private endFrames = 35) {}
+  /** Feed one 20 ms frame. Returns 'start' or 'end' when the state changes. */
+  push(frame: Float32Array): 'start' | 'end' | null {
+    const hot = rms(frame) > this.threshold
+    if (!this.speaking) {
+      this.loud = hot ? this.loud + 1 : 0
+      if (this.loud >= this.startFrames) { this.speaking = true; this.quiet = 0; return 'start' }
+      return null
+    }
+    this.quiet = hot ? 0 : this.quiet + 1
+    if (this.quiet >= this.endFrames) { this.speaking = false; this.loud = 0; return 'end' }
+    return null
+  }
+}
+
+export interface VoiceOptions {
+  sttUrl: () => string
+  onText: (text: string, final: boolean) => void
+  onLevel?: (level: number) => void
+  onError?: (msg: string) => void
+}
+
+async function transcribe(url: string, audio: Float32Array): Promise<string> {
+  const form = new FormData()
+  form.append('file', new Blob([encodeWav(audio) as BlobPart], { type: 'audio/wav' }), 'a.wav')
+  form.append('response_format', 'json')
+  form.append('temperature', '0')
+  const r = await fetch(`${url.replace(/\/$/, '')}/inference`, { method: 'POST', body: form })
+  if (!r.ok) throw new Error('The speech engine did not answer.')
+  const j = await r.json()
+  return String(j.text ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim()
+}
+
+/**
+ * Always-listening microphone. Speech is cut into sentences by the detector. While a sentence is
+ * still being spoken, a rolling snapshot is checked so "stop" is heard within about a second.
+ */
+export class VoiceListener {
+  private ctx?: AudioContext
+  private stream?: MediaStream
+  private chunks: Float32Array[] = []
+  private vad = new Vad()
+  private partialTimer = 0
+  private busy = false
+  active = false
+
+  constructor(private o: VoiceOptions) {}
+
+  async start() {
+    if (this.active) return
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      this.ctx = new AudioContext({ sampleRate: 16000 })
+      await this.ctx.audioWorklet.addModule('/pcm-worklet.js')
+      const src = this.ctx.createMediaStreamSource(this.stream)
+      const node = new AudioWorkletNode(this.ctx, 'pcm')
+      node.port.onmessage = (e) => this.frame(e.data as Float32Array)
+      src.connect(node)
+      this.active = true
+    } catch (e) {
+      this.o.onError?.('The microphone is not available. Check Windows privacy settings for microphone access.')
+      this.stop()
+    }
+  }
+
+  stop() {
+    this.active = false
+    clearInterval(this.partialTimer)
+    this.stream?.getTracks().forEach((t) => t.stop())
+    void this.ctx?.close()
+    this.ctx = undefined
+    this.chunks = []
+  }
+
+  private frame(f: Float32Array) {
+    this.o.onLevel?.(Math.min(1, rms(f) * 12))
+    const ev = this.vad.push(f)
+    if (ev === 'start') {
+      this.chunks = []
+      this.partialTimer = window.setInterval(() => void this.partial(), 1100)
+    }
+    if (this.vad.speaking || ev === 'end') this.chunks.push(f)
+    if (ev === 'end') { clearInterval(this.partialTimer); void this.final() }
+  }
+
+  private snapshot(): Float32Array {
+    const n = this.chunks.reduce((a, c) => a + c.length, 0)
+    const out = new Float32Array(n)
+    let o = 0
+    for (const c of this.chunks) { out.set(c, o); o += c.length }
+    return out
+  }
+
+  private async partial() {
+    if (this.busy || !this.vad.speaking) return
+    this.busy = true
+    try {
+      const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 4))
+      if (t && isStopWord(t)) this.o.onText(t, false)
+    } catch { /* partials are best effort */ } finally { this.busy = false }
+  }
+
+  private async final() {
+    const audio = this.snapshot()
+    this.chunks = []
+    if (audio.length < 16000 * 0.3) return
+    try {
+      const t = await transcribe(this.o.sttUrl(), audio)
+      if (t) this.o.onText(t, true)
+    } catch (e) { this.o.onError?.(e instanceof Error ? e.message : 'Speech recognition failed.') }
+  }
+}
+
+/** Speaks with a voice that is installed in Windows. Cloud voices are skipped so nothing leaves the PC. */
+export function speak(text: string) {
+  const synth = window.speechSynthesis
+  if (!synth) return
+  const u = new SpeechSynthesisUtterance(text)
+  const local = synth.getVoices().find((v) => v.localService && v.lang.startsWith('en'))
+  if (!local) return
+  u.voice = local
+  u.rate = 1.05
+  synth.cancel()
+  synth.speak(u)
+}

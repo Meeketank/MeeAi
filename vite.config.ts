@@ -8,9 +8,9 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        overlay: resolve(__dirname, 'overlay.html'),
-        bar: resolve(__dirname, 'bar.html'),
+        main: resolve(import.meta.dirname, 'index.html'),
+        overlay: resolve(import.meta.dirname, 'overlay.html'),
+        bar: resolve(import.meta.dirname, 'bar.html'),
       },
     },
   },

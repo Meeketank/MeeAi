@@ -141,3 +141,65 @@ describe('llm', () => {
     expect(await p('x')).toBeNull(); expect(called).toBe(false)
   })
 })
+
+import { variables, fill, addPlaybook, findByName } from './playbooks'
+import { receipt } from './audit'
+import { encodeWav, Vad } from './voice'
+import { trustFor } from './trust'
+
+describe('extras', () => {
+  it('previews without acting', async () => {
+    const b = new MockBridge(); const s = make(b)
+    await s.preview('click Delete then type "x"')
+    expect(b.calls.some((c) => c.startsWith('click') || c.startsWith('type'))).toBe(false)
+    expect(b.calls.some((c) => c.startsWith('note:'))).toBe(true)
+    expect(s.log.some((l) => l.level === 'confirm' && l.text.startsWith('Would click Delete'))).toBe(true)
+  })
+  it('teaches step by step and can end early', async () => {
+    const b = new MockBridge(); const s = make(b); const seen: string[] = []
+    await s.teach('click Save then click Send then click Delete', async (step, n) => { seen.push(step); return n < 2 })
+    expect(seen).toEqual(['click Save', 'click Send'])
+    expect(b.calls.some((c) => c.startsWith('click:'))).toBe(false)
+  })
+  it('hands-off and ask trust levels', async () => {
+    const b = new MockBridge()
+    const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 0, trust: () => ({ notepad: 'hands-off' }) })
+    await s.say('type "x"'); await done(s)
+    expect(b.calls.some((c) => c.startsWith('type'))).toBe(false)
+    expect(trustFor('KeePassXC.exe', {})).toBe('hands-off')
+    expect(trustFor('calc', {})).toBe('normal')
+    const asked: string[] = []
+    const b2 = new MockBridge()
+    const s2 = new Session({ bridge: b2, rules: () => [], confirm: async (q) => (asked.push(q), true), pace: () => 0, trust: () => ({ notepad: 'ask' }) })
+    await s2.say('type "x"'); await done(s2)
+    expect(asked.length).toBe(1)
+    expect(b2.calls).toContain('type:x')
+  })
+  it('falls back to OCR to find a control', async () => {
+    const b = new MockBridge(); b.controls = []
+    b.ocrLines = [{ name: 'Export report', role: 'ocr', x: 10, y: 20, w: 100, h: 20, password: false }]
+    const s = make(b)
+    await s.say('click export'); await done(s)
+    expect(b.calls).toContain('click:60,30,left,false')
+  })
+  it('playbooks fill variables and match by name', () => {
+    expect(variables('open excel then type {month} report {month}')).toEqual(['month'])
+    expect(fill('type {month}', { month: 'June' })).toBe('type June')
+    const l = addPlaybook(addPlaybook([], 'Monthly report', 'open excel'), 'monthly report', 'open word')
+    expect(l.length).toBe(1)
+    expect(findByName(l, 'run the monthly report playbook')?.text).toBe('open word')
+  })
+  it('receipts count what happened', () => {
+    const r = receipt('x', [{ at: 0, level: 'action', text: 'click Save' }, { at: 1, level: 'blocked', text: 'no' }])
+    expect(r).toContain('Actions: 1, questions asked: 0, refused: 1')
+  })
+  it('wav and speech detector', () => {
+    const w = encodeWav(new Float32Array(160))
+    expect(w.length).toBe(44 + 320)
+    expect(String.fromCharCode(...w.slice(0, 4))).toBe('RIFF')
+    const v = new Vad(0.01, 2, 3)
+    const loud = new Float32Array(320).fill(0.2), quiet = new Float32Array(320)
+    expect([v.push(loud), v.push(loud)]).toEqual([null, 'start'])
+    expect([v.push(quiet), v.push(quiet), v.push(quiet)]).toEqual([null, null, 'end'])
+  })
+})

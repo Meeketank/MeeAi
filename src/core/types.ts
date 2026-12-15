@@ -52,6 +52,8 @@ export interface LogEntry {
 /** Everything the agent can do to the machine. Implemented natively on Windows, mocked in tests. */
 export interface Bridge {
   screen(): Promise<ScreenInfo>
+  /** Reads text from pixels when an app exposes no controls. */
+  ocr(): Promise<Control[]>
   openApp(app: string): Promise<void>
   click(x: number, y: number, button: Button, double: boolean): Promise<void>
   typeText(text: string): Promise<void>
