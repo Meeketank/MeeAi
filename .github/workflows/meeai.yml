@@ -28,14 +28,14 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      # The built-in AI: llama.cpp's official Windows CPU build, pinned and checked, copied in as an app resource.
+      # The built-in AI: llama.cpp's official Windows Vulkan build (graphics cards, with the CPU code as fallback), pinned and checked, copied in as an app resource.
       - name: Fetch llama.cpp server (b13343)
         shell: pwsh
         run: |
           $zip = "$env:RUNNER_TEMP\llama.zip"
-          Invoke-WebRequest https://github.com/ggml-org/llama.cpp/releases/download/b13343/llama-b13343-bin-win-cpu-x64.zip -OutFile $zip
+          Invoke-WebRequest https://github.com/ggml-org/llama.cpp/releases/download/b13343/llama-b13343-bin-win-vulkan-x64.zip -OutFile $zip
           $h = (Get-FileHash $zip -Algorithm SHA256).Hash
-          if ($h -ne '50C8D6C5DFB3960C738ADFC71FC16EEB7B95368C37032CD71F270AE54A24B4AB') { throw "llama.cpp zip checksum mismatch: $h" }
+          if ($h -ne '6B6CC51A036446CA670DC64594505DB63C73CCF40D206877D7476D3CC4B9996F') { throw "llama.cpp zip checksum mismatch: $h" }
           Expand-Archive $zip "$env:RUNNER_TEMP\llama"
           Copy-Item "$env:RUNNER_TEMP\llama\llama-server.exe", "$env:RUNNER_TEMP\llama\*.dll", "$env:RUNNER_TEMP\llama\LICENSE*" src-tauri/llama/
           src-tauri/llama/llama-server.exe --version
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: models
-          key: models-qwen25-1.5b-q4km-whisper-small-q51
+          key: models-qwen25-3b-q4km-whisper-small-q51
       # The same pinned models the installer downloads, run through the bundled servers: the AI must turn a
       # loose sentence into valid steps, and the voice server must hear a spoken sentence.
       - name: Check the built-in AI and voice end to end
@@ -67,14 +67,25 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force models | Out-Null
           $m = @(
-            @{ f='qwen2.5-1.5b-instruct-q4_k_m.gguf'; u='https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf'; h='6A1A2EB6D15622BF3C96857206351BA97E1AF16C30D7A74EE38970E434E9407E' },
+            @{ f='qwen2.5-3b-instruct-q4_k_m.gguf'; u='https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf'; h='626B4A6678B86442240E33DF819E00132D3BA7DDDFE1CDC4FBB18E0A9615C62D' },
             @{ f='ggml-small-q5_1.bin'; u='https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin'; h='AE85E4A935D7A567BD102FE55AFC16BB595BDB618E11B2FC7591BC08120411BB' })
           foreach ($x in $m) {
             $p = "models/$($x.f)"
             if (-not (Test-Path $p)) { curl.exe -sSfL --retry 5 -o $p $x.u }
             if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $x.h) { throw "$($x.f) checksum mismatch" }
           }
-          $llm = Start-Process src-tauri/llama/llama-server.exe -ArgumentList '-m','models/qwen2.5-1.5b-instruct-q4_k_m.gguf','-c','4096','--host','127.0.0.1','--port','39281' -PassThru -WindowStyle Hidden
+          # The big brain is only for PCs with a graphics card; here just check its pinned file is there at the right size.
+          $big = curl.exe -sI -o NUL -w '%header{x-linked-size} %header{x-linked-etag}' https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-Q4_K_M.gguf
+          "big brain file: $big"
+          if ($big -notmatch '4683074240' -or $big -notmatch '65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423') { throw "the big brain file is not where MeeAi downloads it from: $big" }
+          $full = curl.exe -sI -o NUL -w '%header{x-linked-size} %header{x-linked-etag}' https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
+          "full brain file: $full"
+          if ($full -notmatch '18556686752' -or $full -notmatch '6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0') { throw "the full brain file is not where MeeAi downloads it from: $full" }
+          # Every option the app passes for the bigger brains must exist in this llama.cpp build.
+          $help = (src-tauri/llama/llama-server.exe --help 2>&1) -join "`n"
+          foreach ($o in '--cpu-moe', '--device', '-ngl', '--parallel') { if ($help -notmatch [regex]::Escape($o)) { throw "llama-server has no $o option" } }
+          # Same arguments the app uses on a PC without a big graphics card.
+          $llm = Start-Process src-tauri/llama/llama-server.exe -ArgumentList '-m','models/qwen2.5-3b-instruct-q4_k_m.gguf','-c','4096','--parallel','1','-ngl','0','--device','none','--host','127.0.0.1','--port','39281' -PassThru -WindowStyle Hidden
           $stt = Start-Process src-tauri/whisper/whisper-server.exe -ArgumentList '-m','models/ggml-small-q5_1.bin','-l','auto','-nf','--host','127.0.0.1','--port','39282' -PassThru -WindowStyle Hidden
           for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:39281/health -UseBasicParsing).StatusCode -eq 200) { break } } catch {}; Start-Sleep 1 }
           node scripts/ai-check.mjs
