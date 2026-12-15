@@ -1,0 +1,271 @@
+//! Everything that touches the operating system. On Windows this uses UI Automation to read
+//! controls and SendInput to act. On other systems the same commands exist but report that
+//! computer control is only available on Windows, so the interface can still be developed anywhere.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Control {
+    pub name: String,
+    pub role: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub password: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenInfo {
+    pub window_title: String,
+    pub process: String,
+    pub controls: Vec<Control>,
+}
+
+/// Refuses anything that could chain shell commands. Apps are launched by name only.
+pub fn safe_app_name(app: &str) -> Result<&str, String> {
+    let a = app.trim();
+    if a.is_empty() || a.len() > 120 {
+        return Err("That app name is empty or too long.".into());
+    }
+    if a.chars().any(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '"' | '`' | '\n' | '\r' | ';')) {
+        return Err("That app name contains characters I will not pass to the shell.".into());
+    }
+    Ok(a)
+}
+
+/// Parses "Ctrl+Shift+S" into (modifier key codes, main key code).
+pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
+    let mut mods = Vec::new();
+    let mut main: Option<u16> = None;
+    for part in combo.split('+').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()) {
+        let code = match part.as_str() {
+            "ctrl" | "control" => { mods.push(0x11); continue; }
+            "alt" => { mods.push(0x12); continue; }
+            "shift" => { mods.push(0x10); continue; }
+            "win" | "meta" | "super" => { mods.push(0x5B); continue; }
+            "enter" | "return" => 0x0D,
+            "esc" | "escape" => 0x1B,
+            "tab" => 0x09,
+            "space" => 0x20,
+            "backspace" => 0x08,
+            "delete" | "del" => 0x2E,
+            "home" => 0x24,
+            "end" => 0x23,
+            "pageup" => 0x21,
+            "pagedown" => 0x22,
+            "left" => 0x25,
+            "up" => 0x26,
+            "right" => 0x27,
+            "down" => 0x28,
+            p if p.len() == 1 && p.as_bytes()[0].is_ascii_alphanumeric() => p.to_uppercase().as_bytes()[0] as u16,
+            p if p.starts_with('f') && p[1..].parse::<u16>().map(|n| (1..=12).contains(&n)).unwrap_or(false) => 0x6F + p[1..].parse::<u16>().unwrap(),
+            other => return Err(format!("I do not know the key \"{other}\".")),
+        };
+        if main.replace(code).is_some() {
+            return Err("Only one non-modifier key per shortcut.".into());
+        }
+    }
+    match main {
+        Some(m) => Ok((mods, m)),
+        None => Err("That shortcut has no key.".into()),
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::*;
+    use std::os::windows::process::CommandExt;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use windows::core::{BOOL, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, TreeScope_Descendants};
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    static OWN_INPUT: AtomicU32 = AtomicU32::new(0);
+
+    fn last_input() -> u32 {
+        let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        unsafe { let _ = GetLastInputInfo(&mut li); }
+        li.dwTime
+    }
+
+    pub fn mark_own_input() { OWN_INPUT.store(last_input(), Ordering::SeqCst); }
+    pub fn user_took_over() -> bool {
+        let own = OWN_INPUT.load(Ordering::SeqCst);
+        own != 0 && last_input() != own
+    }
+
+    pub fn open_app(app: &str) -> Result<(), String> {
+        let a = safe_app_name(app)?;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", a])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open {a}: {e}"))
+    }
+
+    fn send(inputs: &[INPUT]) -> Result<(), String> {
+        let n = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+        if n as usize == inputs.len() { Ok(()) } else { Err("Windows blocked the input. A program running as administrator can block it.".into()) }
+    }
+
+    fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    }
+
+    fn mouse_input(flags: MOUSE_EVENT_FLAGS, data: i32) -> INPUT {
+        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    }
+
+    pub fn type_text(text: &str) -> Result<(), String> {
+        for unit in text.encode_utf16() {
+            send(&[key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)])?;
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+        Ok(())
+    }
+
+    pub fn press(combo: &str) -> Result<(), String> {
+        let (mods, key) = parse_combo(combo)?;
+        let mut down: Vec<INPUT> = mods.iter().map(|m| key_input(*m, 0, KEYBD_EVENT_FLAGS(0))).collect();
+        down.push(key_input(key, 0, KEYBD_EVENT_FLAGS(0)));
+        down.push(key_input(key, 0, KEYEVENTF_KEYUP));
+        down.extend(mods.iter().rev().map(|m| key_input(*m, 0, KEYEVENTF_KEYUP)));
+        send(&down)
+    }
+
+    pub fn scroll(dy: i32) -> Result<(), String> {
+        // One wheel notch is 120 units; positive dy means "down", which is a negative wheel delta.
+        send(&[mouse_input(MOUSEEVENTF_WHEEL, -dy * 120)])
+    }
+
+    /// Glides the pointer so the person can see where it is going and can grab it.
+    pub fn click(x: i32, y: i32, right: bool, double: bool) -> Result<(), String> {
+        let mut p = windows::Win32::Foundation::POINT::default();
+        unsafe { let _ = GetCursorPos(&mut p); }
+        for i in 1..=12 {
+            let nx = p.x + (x - p.x) * i / 12;
+            let ny = p.y + (y - p.y) * i / 12;
+            unsafe { let _ = SetCursorPos(nx, ny); }
+            std::thread::sleep(std::time::Duration::from_millis(9));
+        }
+        let (d, u) = if right { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
+        for _ in 0..(if double { 2 } else { 1 }) {
+            send(&[mouse_input(d, 0), mouse_input(u, 0)])?;
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        Ok(())
+    }
+
+    fn window_title(h: HWND) -> String {
+        let mut buf = [0u16; 512];
+        let n = unsafe { GetWindowTextW(h, &mut buf) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+
+    fn process_name(h: HWND) -> String {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); }
+        let Ok(p) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return String::new() };
+        let mut buf = [0u16; 520];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
+        unsafe { let _ = CloseHandle(p); }
+        if !ok { return String::new(); }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        path.rsplit('\\').next().unwrap_or("").trim_end_matches(".exe").to_string()
+    }
+
+    fn role_name(id: i32) -> &'static str {
+        match id {
+            50000 => "button", 50002 => "checkbox", 50003 => "combobox", 50004 => "edit", 50005 => "link",
+            50006 => "image", 50007 => "listitem", 50008 => "list", 50009 => "menu", 50010 => "menubar",
+            50011 => "menuitem", 50013 => "radio", 50018 => "tab", 50019 => "tabitem", 50020 => "text",
+            50023 => "tree", 50024 => "treeitem", 50026 => "group", 50029 => "table", 50032 => "window",
+            _ => "control",
+        }
+    }
+
+    /// Reads the controls of the window in front. This is the "screen understanding" that needs no
+    /// vision model: Windows already knows the name and place of every button and field.
+    pub fn screen_info() -> Result<ScreenInfo, String> {
+        let fg = unsafe { GetForegroundWindow() };
+        if fg.0.is_null() {
+            return Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] });
+        }
+        let title = window_title(fg);
+        let process = process_name(fg);
+        let mut controls = Vec::new();
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
+            let root = ua.ElementFromHandle(fg).map_err(|e| e.to_string())?;
+            let cond = ua.CreateTrueCondition().map_err(|e| e.to_string())?;
+            let all = root.FindAll(TreeScope_Descendants, &cond).map_err(|e| e.to_string())?;
+            let n = all.Length().unwrap_or(0).min(600);
+            for i in 0..n {
+                let Ok(el) = all.GetElement(i) else { continue };
+                if el.CurrentIsOffscreen().unwrap_or(BOOL(0)).as_bool() { continue }
+                let name = el.CurrentName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
+                let password = el.CurrentIsPassword().unwrap_or(BOOL(0)).as_bool();
+                if name.is_empty() && !password { continue }
+                let r: RECT = el.CurrentBoundingRectangle().unwrap_or_default();
+                let (w, h) = (r.right - r.left, r.bottom - r.top);
+                if w <= 0 || h <= 0 { continue }
+                let role = role_name(el.CurrentControlType().map(|c| c.0).unwrap_or(0)).to_string();
+                controls.push(Control { name, role, x: r.left, y: r.top, w, h, password });
+            }
+        }
+        Ok(ScreenInfo { window_title: title, process, controls })
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use super::*;
+    const NO: &str = "Computer control is only available on Windows.";
+    pub fn mark_own_input() {}
+    pub fn user_took_over() -> bool { false }
+    pub fn open_app(app: &str) -> Result<(), String> { safe_app_name(app)?; Err(NO.into()) }
+    pub fn type_text(_: &str) -> Result<(), String> { Err(NO.into()) }
+    pub fn press(combo: &str) -> Result<(), String> { parse_combo(combo)?; Err(NO.into()) }
+    pub fn scroll(_: i32) -> Result<(), String> { Err(NO.into()) }
+    pub fn click(_: i32, _: i32, _: bool, _: bool) -> Result<(), String> { Err(NO.into()) }
+    pub fn screen_info() -> Result<ScreenInfo, String> {
+        Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] })
+    }
+}
+
+pub use imp::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn combos() {
+        assert_eq!(parse_combo("Ctrl+Shift+S").unwrap(), (vec![0x11, 0x10], b'S' as u16));
+        assert_eq!(parse_combo("F5").unwrap(), (vec![], 0x74));
+        assert_eq!(parse_combo("Alt+Tab").unwrap().1, 0x09);
+        assert!(parse_combo("Ctrl+").is_err());
+        assert!(parse_combo("A+B").is_err());
+        assert!(parse_combo("Ctrl+Banana").is_err());
+    }
+
+    #[test]
+    fn app_names() {
+        assert!(safe_app_name("notepad").is_ok());
+        assert!(safe_app_name("ms-settings:").is_ok());
+        assert!(safe_app_name("notepad & del *").is_err());
+        assert!(safe_app_name("").is_err());
+    }
+}

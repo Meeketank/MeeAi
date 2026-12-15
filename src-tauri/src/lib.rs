@@ -1,0 +1,212 @@
+mod engines;
+mod native;
+
+use engines::Engines;
+use native::ScreenInfo;
+use serde::Deserialize;
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+};
+use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+
+fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = Result<T, String>> {
+    async move { tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string()) }
+}
+
+#[tauri::command]
+async fn screen_info() -> Result<ScreenInfo, String> { blocking(native::screen_info).await? }
+
+#[tauri::command]
+async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
+
+#[tauri::command]
+async fn click(x: i32, y: i32, button: String, double: bool) -> Result<(), String> {
+    blocking(move || native::click(x, y, button == "right", double)).await?
+}
+
+#[tauri::command]
+async fn type_text(text: String) -> Result<(), String> { blocking(move || native::type_text(&text)).await? }
+
+#[tauri::command]
+async fn press(combo: String) -> Result<(), String> { blocking(move || native::press(&combo)).await? }
+
+#[tauri::command]
+async fn scroll(dy: i32) -> Result<(), String> { blocking(move || native::scroll(dy)).await? }
+
+#[tauri::command]
+fn mark_own_input() { native::mark_own_input() }
+
+#[tauri::command]
+fn user_took_over() -> bool { native::user_took_over() }
+
+fn overlay(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window("overlay") }
+
+fn fit_overlay(w: &WebviewWindow) {
+    if let Ok(Some(m)) = w.primary_monitor() {
+        let _ = w.set_position(PhysicalPosition::new(m.position().x, m.position().y));
+        let _ = w.set_size(PhysicalSize::new(m.size().width, m.size().height));
+    }
+}
+
+#[derive(Deserialize, serde::Serialize, Clone)]
+struct Note { x: i32, y: i32, label: String }
+
+#[tauri::command]
+fn annotate(app: AppHandle, x: i32, y: i32, label: String) {
+    if let Some(w) = overlay(&app) {
+        fit_overlay(&w);
+        let _ = w.set_ignore_cursor_events(true);
+        let _ = w.show();
+        let _ = w.emit("annotate", Note { x, y, label });
+    }
+}
+
+#[tauri::command]
+fn clear_annotations(app: AppHandle) {
+    if let Some(w) = overlay(&app) {
+        let _ = w.emit("clear", ());
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+fn show_bar(app: AppHandle) { summon(&app) }
+
+#[tauri::command]
+fn show_main(app: AppHandle) { show_main_window(&app) }
+
+#[tauri::command]
+fn hide_bar(app: AppHandle) { if let Some(w) = app.get_webview_window("bar") { let _ = w.hide(); } }
+
+/// The emergency stop. Reaches every window, even if one of them is busy.
+#[tauri::command]
+fn stop_all(app: AppHandle) {
+    let _ = app.emit("meeai://stop", ());
+    clear_annotations(app);
+}
+
+#[tauri::command]
+fn engine_start(state: tauri::State<Engines>, name: String, exe: String, args: Vec<String>, port: u16) -> Result<(), String> {
+    engines::start(&state, &name, &exe, args, port)
+}
+
+#[tauri::command]
+fn engine_stop(state: tauri::State<Engines>, name: String) { engines::stop(&state, &name) }
+
+#[tauri::command]
+fn engine_status(state: tauri::State<Engines>) -> Vec<engines::EngineStatus> { engines::status(&state) }
+
+#[tauri::command]
+fn data_dir(app: AppHandle) -> Result<String, String> {
+    let p = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn write_text(app: AppHandle, name: String, text: String) -> Result<String, String> {
+    if name.contains(['/', '\\']) || name.starts_with('.') { return Err("Bad file name.".into()); }
+    let dir = data_dir(app)?;
+    let p = std::path::Path::new(&dir).join(name);
+    std::fs::write(&p, text).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn read_text(app: AppHandle, name: String) -> Result<String, String> {
+    if name.contains(['/', '\\']) || name.starts_with('.') { return Err("Bad file name.".into()); }
+    let dir = data_dir(app)?;
+    std::fs::read_to_string(std::path::Path::new(&dir).join(name)).map_err(|e| e.to_string())
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn summon(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("bar") {
+        let _ = w.center();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = w.emit("bar-focus", ());
+    }
+}
+
+pub fn run() {
+    let summon_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    let stop_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
+
+    tauri::Builder::default()
+        .manage(Engines::default())
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main_window(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--background"])))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_shortcuts([summon_key, stop_key])
+                .expect("shortcuts")
+                .with_handler(move |app, sc, ev| {
+                    if ev.state() != ShortcutState::Pressed { return; }
+                    if *sc == summon_key { summon(app) }
+                    else if *sc == stop_key { stop_all(app.clone()) }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            screen_info, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
+            annotate, clear_annotations, show_bar, hide_bar, show_main, stop_all,
+            engine_start, engine_stop, engine_status, data_dir, write_text, read_text
+        ])
+        .setup(|app| {
+            let h = app.handle();
+            let open = MenuItem::with_id(h, "open", "Open MeeAi", true, None::<&str>)?;
+            let talk = MenuItem::with_id(h, "talk", "Ask something (Ctrl+Alt+Space)", true, None::<&str>)?;
+            let stop = MenuItem::with_id(h, "stop", "Stop everything (Ctrl+Alt+X)", true, None::<&str>)?;
+            let quit = MenuItem::with_id(h, "quit", "Quit MeeAi", true, None::<&str>)?;
+            let menu = Menu::with_items(h, &[&open, &talk, &stop, &PredefinedMenuItem::separator(h)?, &quit])?;
+            TrayIconBuilder::with_id("tray")
+                .icon(app.default_window_icon().cloned().ok_or("no icon")?)
+                .tooltip("MeeAi is running")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "open" => show_main_window(app),
+                    "talk" => summon(app),
+                    "stop" => stop_all(app.clone()),
+                    "quit" => {
+                        engines::stop_all(&app.state::<Engines>());
+                        app.exit(0)
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        show_main_window(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // Started at sign-in with --background: stay in the tray, no window.
+            if !std::env::args().any(|a| a == "--background") { show_main_window(h); }
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            // Closing the window keeps MeeAi running in the tray. Quit from the tray menu.
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() != "overlay" {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to build MeeAi")
+        .run(|app, ev| {
+            if let tauri::RunEvent::Exit = ev { engines::stop_all(&app.state::<Engines>()); }
+        });
+}
