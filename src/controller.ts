@@ -1,0 +1,151 @@
+import { Session } from './core/session'
+import { parseRules, notes } from './core/rules'
+import { localPlanner } from './core/llm'
+import { findByName, fill, markUsed } from './core/playbooks'
+import { isStopWord } from './core/parser'
+import { VoiceListener, speak } from './core/voice'
+import type { LogEntry, SessionState } from './core/types'
+import { bridge, bus, cmd, inTauri } from './native'
+import { effectiveTrust, settings, update } from './store'
+
+export type Mode = 'do' | 'preview' | 'teach'
+export interface Ask { id: number; question: string }
+export interface Lesson { step: string; n: number; total: number }
+
+type Fn = () => void
+const subs = new Set<Fn>()
+export const onChange = (f: Fn) => (subs.add(f), () => subs.delete(f))
+const changed = () => subs.forEach((f) => f())
+
+export const view = {
+  state: 'idle' as SessionState,
+  task: '',
+  log: [] as LogEntry[],
+  ask: null as Ask | null,
+  lesson: null as Lesson | null,
+  listening: false,
+  level: 0,
+  voiceError: '',
+  lastReceipt: '',
+}
+
+let session: Session | null = null
+let askId = 0
+let askResolve: ((ok: boolean) => void) | null = null
+let lessonResolve: ((ok: boolean) => void) | null = null
+const busy = () => !!session && ['running', 'waiting', 'paused'].includes(session.state)
+
+function publish() {
+  void bus.emit('meeai://state', { state: view.state, task: view.task, last: view.log.at(-1)?.text ?? '', ask: view.ask })
+  changed()
+}
+
+function build(): Session {
+  return new Session({
+    bridge,
+    rules: () => parseRules(settings().rules),
+    trust: effectiveTrust,
+    pace: () => settings().pace,
+    plan: (t, screen) => localPlanner(settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
+    confirm: (question) => new Promise<boolean>((res) => {
+      view.ask = { id: ++askId, question }
+      askResolve = res
+      publish()
+      if (inTauri()) void cmd.showMain()
+    }),
+    onState: (s) => {
+      view.state = s
+      if (['done', 'stopped', 'failed'].includes(s)) finish()
+      publish()
+    },
+    onLog: (e) => {
+      view.log = [...view.log, e]
+      if (settings().speakReplies && (e.level === 'warn' || e.level === 'blocked' || e.level === 'confirm')) speak(e.text)
+      publish()
+    },
+  })
+}
+
+function finish() {
+  view.ask = null
+  view.lesson = null
+  if (view.log.length) {
+    const item = { id: String(Date.now()), task: view.task, at: Date.now(), log: view.log.slice(-200) }
+    update({ history: [item, ...settings().history].slice(0, 40) })
+  }
+}
+
+export function answer(ok: boolean) {
+  askResolve?.(ok)
+  askResolve = null
+  view.ask = null
+  publish()
+}
+
+export function nextLesson(ok: boolean) {
+  lessonResolve?.(ok)
+  lessonResolve = null
+  if (!ok) view.lesson = null
+  publish()
+}
+
+export async function run(text: string, mode: Mode = 'do', playbookId?: string) {
+  const t = text.trim()
+  if (!t) return
+  if (busy()) { await session!.say(t); return }
+  const pb = findByName(settings().playbooks, t)
+  const sentence = pb ? pb.text : t
+  if (pb) update({ playbooks: markUsed(settings().playbooks, pb.id) })
+  else if (playbookId) update({ playbooks: markUsed(settings().playbooks, playbookId) })
+  session = build()
+  view.task = t
+  view.log = []
+  view.state = 'running'
+  publish()
+  if (mode === 'preview') await session.preview(sentence)
+  else if (mode === 'teach')
+    await session.teach(sentence, (step, n, total) => new Promise<boolean>((res) => { view.lesson = { step, n, total }; lessonResolve = res; publish() }))
+  else await session.say(sentence)
+}
+
+export const runPlaybook = (id: string, values: Record<string, string>, mode: Mode = 'do') => {
+  const p = settings().playbooks.find((x) => x.id === id)
+  if (p) return run(fill(p.text, values), mode, id)
+}
+
+export function stop() {
+  session?.stop('Stopped by you.')
+  askResolve?.(false)
+  lessonResolve?.(false)
+  askResolve = lessonResolve = null
+  view.ask = null
+  view.lesson = null
+  publish()
+}
+
+export const pause = () => { session?.pause(); publish() }
+export const resume = () => { session?.resume(); publish() }
+export function forget() { view.log = []; view.task = ''; view.lastReceipt = ''; changed() }
+
+let voice: VoiceListener | null = null
+export async function setListening(on: boolean) {
+  view.voiceError = ''
+  if (!on) { voice?.stop(); view.listening = false; view.level = 0; changed(); return }
+  voice = new VoiceListener({
+    sttUrl: () => settings().sttUrl,
+    onLevel: (l) => { view.level = l; changed() },
+    onError: (m) => { view.voiceError = m; view.listening = false; changed() },
+    onText: (text, final) => {
+      if (!final) { if (isStopWord(text)) stop(); return }
+      void run(text)
+    },
+  })
+  await voice.start()
+  view.listening = !!voice.active
+  changed()
+}
+
+// Hotkeys and the quick bar talk to this window through events.
+void bus.on('meeai://stop', () => stop())
+void bus.on<{ text: string; mode?: Mode }>('meeai://command', (p) => void run(p.text, p.mode ?? 'do'))
+void bus.on<{ ok: boolean }>('meeai://answer', (p) => answer(p.ok))

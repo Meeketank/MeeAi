@@ -31,7 +31,7 @@
         "title": "MeeAi bar",
         "url": "bar.html",
         "width": 640,
-        "height": 150,
+        "height": 210,
         "center": true,
         "decorations": false,
         "alwaysOnTop": true,

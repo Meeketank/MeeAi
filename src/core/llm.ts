@@ -61,3 +61,8 @@ export function localPlanner(baseUrl: string, notes: () => string[], fetcher: ty
     } catch { return null }
   }
 }
+
+/** Splits a command line the way a person typed it: spaces separate, double quotes group. */
+export function splitArgs(line: string): string[] {
+  return [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2])
+}

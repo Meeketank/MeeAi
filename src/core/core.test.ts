@@ -203,3 +203,8 @@ describe('extras', () => {
     expect([v.push(quiet), v.push(quiet), v.push(quiet)]).toEqual([null, null, 'end'])
   })
 })
+
+import { splitArgs } from './llm'
+it('splits engine arguments with quotes', () => {
+  expect(splitArgs('-m "C:\\my models\\a.gguf" -c 4096')).toEqual(['-m', 'C:\\my models\\a.gguf', '-c', '4096'])
+})

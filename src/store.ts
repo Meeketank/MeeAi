@@ -1,0 +1,66 @@
+import { DEFAULT_TRUST, type TrustMap } from './core/trust'
+import type { Playbook } from './core/playbooks'
+import type { LogEntry } from './core/types'
+
+export interface HistoryItem { id: string; task: string; at: number; log: LogEntry[] }
+
+export interface Settings {
+  onboarded: boolean
+  rules: string
+  trust: TrustMap
+  playbooks: Playbook[]
+  history: HistoryItem[]
+  llmUrl: string
+  sttUrl: string
+  llmExe: string
+  llmArgs: string
+  sttExe: string
+  sttArgs: string
+  /** Pause between steps in ms. Lower is faster. */
+  pace: number
+  speakReplies: boolean
+  hearAlways: boolean
+  noteColor: string
+  noteBackground: string
+  noteSize: number
+}
+
+export const DEFAULTS: Settings = {
+  onboarded: false,
+  rules: 'Ask before deleting anything\nNever send an email without my approval\nNever touch passwords or banking pages',
+  trust: {},
+  playbooks: [],
+  history: [],
+  llmUrl: 'http://127.0.0.1:8080',
+  sttUrl: 'http://127.0.0.1:8081',
+  llmExe: '',
+  llmArgs: '',
+  sttExe: '',
+  sttArgs: '',
+  pace: 300,
+  speakReplies: false,
+  hearAlways: false,
+  noteColor: '#ffffff',
+  noteBackground: '#6d5ae6',
+  noteSize: 16,
+}
+
+const KEY = 'meeai.settings.v1'
+
+export function load(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+  } catch { return { ...DEFAULTS } }
+}
+
+let current = load()
+const listeners = new Set<() => void>()
+
+export const settings = () => current
+export function update(patch: Partial<Settings>) {
+  current = { ...current, ...patch }
+  localStorage.setItem(KEY, JSON.stringify(current))
+  listeners.forEach((f) => f())
+}
+export function subscribe(f: () => void) { listeners.add(f); return () => listeners.delete(f) }
+export const effectiveTrust = (): TrustMap => ({ ...DEFAULT_TRUST, ...current.trust })
