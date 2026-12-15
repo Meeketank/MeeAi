@@ -71,6 +71,9 @@ export class VoiceListener {
   private vad = new Vad()
   private partialTimer = 0
   private busy = false
+  private holding = false
+  /** The last 200 ms before speech was detected, so first syllables are not cut off. */
+  private preroll: Float32Array[] = []
   active = false
 
   constructor(private o: VoiceOptions) {}
@@ -101,11 +104,25 @@ export class VoiceListener {
     this.chunks = []
   }
 
+  /** Push to talk: everything between hold(true) and hold(false) is one request, whatever the detector thinks. */
+  hold(on: boolean) {
+    if (on === this.holding) return
+    this.holding = on
+    clearInterval(this.partialTimer)
+    if (on) {
+      this.chunks = [...this.preroll]
+      this.partialTimer = window.setInterval(() => void this.partial(), 1000)
+    } else void this.final()
+  }
+
   private frame(f: Float32Array) {
     this.o.onLevel?.(Math.min(1, rms(f) * 12))
+    this.preroll.push(f)
+    if (this.preroll.length > 10) this.preroll.shift()
+    if (this.holding) { this.chunks.push(f); return }
     const ev = this.vad.push(f)
     if (ev === 'start') {
-      this.chunks = []
+      this.chunks = this.preroll.slice(0, -1)
       this.partialTimer = window.setInterval(() => void this.partial(), 1100)
     }
     if (this.vad.speaking || ev === 'end') this.chunks.push(f)
@@ -121,7 +138,7 @@ export class VoiceListener {
   }
 
   private async partial() {
-    if (this.busy || !this.vad.speaking) return
+    if (this.busy || (!this.vad.speaking && !this.holding)) return
     this.busy = true
     try {
       const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12), this.o.language?.())

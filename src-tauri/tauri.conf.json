@@ -30,15 +30,17 @@
         "label": "bar",
         "title": "MeeAi bar",
         "url": "bar.html",
-        "width": 640,
-        "height": 210,
+        "width": 680,
+        "height": 236,
         "center": true,
         "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "windowEffects": { "effects": ["acrylic"] },
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
-        "visible": false,
-        "backgroundColor": "#07080f"
+        "visible": false
       },
       {
         "label": "overlay",

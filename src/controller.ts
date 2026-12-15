@@ -7,6 +7,7 @@ import { isStopWord } from './core/parser'
 import { VoiceListener, speak } from './core/voice'
 import type { LogEntry, SessionState } from './core/types'
 import { bridge, bus, cmd, inTauri } from './native'
+import { invoke } from '@tauri-apps/api/core'
 import { effectiveTrust, settings, update } from './store'
 
 export type Mode = 'do' | 'preview' | 'teach'
@@ -28,6 +29,7 @@ export const view = {
   choice: null as Choice | null,
   metrics: [] as StepMetric[],
   heard: '',
+  holding: false,
   listening: false,
   level: 0,
   voiceError: '',
@@ -42,8 +44,31 @@ let choiceResolve: ((i: number) => void) | null = null
 const busy = () => !!session && ['running', 'waiting', 'paused'].includes(session.state)
 
 function publish() {
-  void bus.emit('meeai://state', { state: view.state, task: view.task, last: view.log.at(-1)?.text ?? '', ask: view.ask })
+  void bus.emit('meeai://state', { state: view.state, task: view.task, last: view.log.at(-1)?.text ?? '', ask: view.ask, listening: view.listening, holding: view.holding, heard: view.heard })
+  syncAura()
   changed()
+}
+
+// The aura and captions: colour by what MeeAi is doing, only shown while it is listening or working.
+let auraMode = 'off'
+function syncAura() {
+  const busyNow = ['running', 'waiting', 'paused'].includes(view.state)
+  const mode = !settings().aura ? 'off' : view.state === 'waiting' ? 'asking' : busyNow ? 'acting' : view.holding || view.listening ? 'listening' : 'off'
+  if (mode === auraMode || !inTauri()) { auraMode = mode; return }
+  auraMode = mode
+  void invoke('aura', { on: mode !== 'off', mode })
+}
+function caption(text: string, kind: 'you' | 'me') {
+  if (settings().aura && settings().captions) void bus.emit('caption', { text, kind })
+}
+
+let lastLevelSent = 0
+function level(l: number) {
+  view.level = l
+  // Animate directly; repainting the page 50 times a second would waste the CPU the agent needs.
+  document.querySelectorAll<HTMLElement>('.orb').forEach((o) => o.style.setProperty('--lvl', l.toFixed(2)))
+  const now = performance.now()
+  if (now - lastLevelSent > 60) { lastLevelSent = now; void bus.emit('aura-level', { level: l }) }
 }
 
 function build(): Session {
@@ -74,6 +99,7 @@ function build(): Session {
     },
     onLog: (e) => {
       view.log = [...view.log, e]
+      if (['action', 'verified', 'unverified', 'confirm', 'blocked', 'warn'].includes(e.level)) caption(e.text.split('. ')[0], 'me')
       if (settings().speakReplies && (e.level === 'warn' || e.level === 'blocked' || e.level === 'confirm')) speak(e.text)
       publish()
     },
@@ -157,14 +183,15 @@ let voice: VoiceListener | null = null
 const committer = new ClauseCommitter()
 export async function setListening(on: boolean) {
   view.voiceError = ''
-  if (!on) { voice?.stop(); view.listening = false; view.level = 0; changed(); return }
+  if (!on) { voice?.stop(); view.listening = false; view.holding = false; view.level = 0; publish(); return }
   voice = new VoiceListener({
     sttUrl: () => settings().sttUrl,
     language: () => settings().speechLang,
-    onLevel: (l) => { view.level = l; changed() },
+    onLevel: level,
     onError: (m) => { view.voiceError = m; view.listening = false; changed() },
     onText: (text, final) => {
       view.heard = text
+      caption(text, 'you')
       if (!final) {
         if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
         // Start on the finished parts of the sentence while the person is still talking.
@@ -179,10 +206,30 @@ export async function setListening(on: boolean) {
   })
   await voice.start()
   view.listening = !!voice.active
-  changed()
+  publish()
+}
+
+/** Push to talk from the hotkey, the quick bar or the mic button: listen only while held. */
+let holdStartedMic = false
+export async function holdStart() {
+  if (!view.listening) { holdStartedMic = true; await setListening(true) }
+  if (!view.listening) return
+  view.holding = true
+  view.heard = ''
+  voice?.hold(true)
+  publish()
+}
+export async function holdEnd() {
+  if (!view.holding) return
+  view.holding = false
+  voice?.hold(false)
+  if (holdStartedMic) { holdStartedMic = false; voice?.stop(); view.listening = false }
+  publish()
 }
 
 // Hotkeys and the quick bar talk to this window through events.
+void bus.on<{ down: boolean }>('meeai://ptt', (p) => void (p.down ? holdStart() : holdEnd()))
+void bus.on('meeai://listen-toggle', () => void setListening(!view.listening))
 void bus.on('meeai://stop', () => stop())
 void bus.on<{ text: string; mode?: Mode }>('meeai://command', (p) => void run(p.text, p.mode ?? 'do'))
 void bus.on<{ ok: boolean }>('meeai://answer', (p) => answer(p.ok))

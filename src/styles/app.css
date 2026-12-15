@@ -86,10 +86,32 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .dots { display: flex; gap: 7px; justify-content: center; margin: 14px 0; } .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .dots i.on { background: var(--cyan); width: 22px; border-radius: 8px; }
 
 .bar-body { background: transparent; overflow: hidden; }
-#bar { padding: 12px; } .bar { display: flex; align-items: center; gap: 12px; background: rgba(13,15,28,.96); border: 1px solid rgba(167,139,250,.45); border-radius: 22px; padding: 10px 12px; box-shadow: 0 18px 60px rgba(0,0,0,.6), 0 0 40px rgba(167,139,250,.2); }
-.bar-orb { width: 26px; height: 26px; border-radius: 50%; background: var(--grad); box-shadow: 0 0 16px var(--violet); flex: none; animation: breathe 4s infinite; }
-.bar-input { margin: 0; border: 0; background: none; font-size: 18px; box-shadow: none !important; } .bar-status { color: var(--muted); padding: 8px 18px 0; } .bar-hint { color: #5d6390; font-size: 11.5px; padding: 4px 18px; }
-.bar-ask { margin: 8px 6px 0; background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.5); border-radius: 14px; padding: 10px 14px; white-space: pre-wrap; }
+#bar { padding: 14px; }
+/* Glass capsule: the window itself is acrylic, the capsule adds tint, light edge and depth. */
+.bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; border-radius: 30px;
+  background: linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.04)), rgba(10,12,24,.42);
+  backdrop-filter: blur(28px) saturate(1.7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), inset 0 1px 0 rgba(255,255,255,.28), 0 20px 60px rgba(0,0,0,.45); }
+.bar-mid { flex: 1; min-width: 0; }
+.bar-input { margin: 0; border: 0; background: none; font-size: 19px; box-shadow: none !important; padding: 8px 4px; }
+.bar-heard { font-size: 19px; padding: 8px 4px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: #fff; background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.bar-btn:hover { background: rgba(255,255,255,.2); } .bar-btn.stop { background: rgba(251,113,133,.22); color: #ffd3da; }
+.bar-foot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 22px 0; color: #c7cbe8; font-size: 12.5px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.bar-hint { color: #8e94bd; }
+.bar-ask { margin: 10px 8px 0; background: rgba(251,191,36,.16); backdrop-filter: blur(20px); border: 1px solid rgba(251,191,36,.5); border-radius: 18px; padding: 10px 14px; white-space: pre-wrap; }
+
+/* The Mee orb: three coloured lights that swirl and swell with your voice. */
+.siri { position: relative; width: 48px; height: 48px; flex: none; border-radius: 50%; cursor: pointer; --lvl: 0; isolation: isolate; }
+.siri i { position: absolute; inset: 8%; border-radius: 50%; mix-blend-mode: screen; filter: blur(5px); animation: swirl 6s linear infinite; transform-origin: 50% 50%; transition: inset .12s; }
+.siri i:nth-child(1) { background: radial-gradient(circle at 30% 30%, #6ee7ff, transparent 62%); }
+.siri i:nth-child(2) { background: radial-gradient(circle at 70% 40%, #a78bfa, transparent 62%); animation-duration: 4.5s; animation-direction: reverse; }
+.siri i:nth-child(3) { background: radial-gradient(circle at 45% 75%, #f472b6, transparent 62%); animation-duration: 7.5s; }
+.siri b { position: absolute; inset: 26%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,.2) 60%, transparent 70%); opacity: .8; }
+.siri.listening i { inset: calc(8% - var(--lvl) * 16%); animation-duration: 1.6s; }
+.siri.acting i { animation-duration: 1.2s; } .siri.acting i:nth-child(3) { background: radial-gradient(circle at 45% 75%, #5eead4, transparent 62%); }
+.siri.asking i:nth-child(1), .siri.asking i:nth-child(3) { background: radial-gradient(circle at 40% 40%, #fbbf24, transparent 62%); }
+@keyframes swirl { to { transform: rotate(360deg); } }
+.btn.mic.holding { background: rgba(94,234,212,.3); border-color: var(--ok); color: var(--ok); box-shadow: 0 0 0 6px rgba(94,234,212,.15); }
 ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 .dot.verified { background: var(--ok); } .dot.unverified { background: transparent; border: 2px solid var(--muted); width: 9px; height: 9px; box-sizing: border-box; }

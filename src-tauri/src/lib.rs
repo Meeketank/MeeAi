@@ -9,6 +9,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 
 fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = Result<T, String>> {
@@ -55,10 +56,34 @@ fn user_took_over() -> bool { native::user_took_over() }
 
 fn overlay(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window("overlay") }
 
+/// Covers every monitor, so notes, numbers and the aura work on all screens.
 fn fit_overlay(w: &WebviewWindow) {
-    if let Ok(Some(m)) = w.primary_monitor() {
-        let _ = w.set_position(PhysicalPosition::new(m.position().x, m.position().y));
-        let _ = w.set_size(PhysicalSize::new(m.size().width, m.size().height));
+    let Ok(ms) = w.available_monitors() else { return };
+    if ms.is_empty() { return }
+    let l = ms.iter().map(|m| m.position().x).min().unwrap_or(0);
+    let t = ms.iter().map(|m| m.position().y).min().unwrap_or(0);
+    let r = ms.iter().map(|m| m.position().x + m.size().width as i32).max().unwrap_or(0);
+    let b = ms.iter().map(|m| m.position().y + m.size().height as i32).max().unwrap_or(0);
+    let _ = w.set_position(PhysicalPosition::new(l, t));
+    let _ = w.set_size(PhysicalSize::new((r - l) as u32, (b - t) as u32));
+}
+
+static AURA: AtomicBool = AtomicBool::new(false);
+static HELD: AtomicBool = AtomicBool::new(false);
+static TALKING: AtomicBool = AtomicBool::new(false);
+static PRESS_ID: AtomicU64 = AtomicU64::new(0);
+
+/// The glowing screen edge that shows MeeAi is listening or working. Purely visual, ignores the mouse.
+#[tauri::command]
+fn aura(app: AppHandle, on: bool, mode: String) {
+    AURA.store(on, Ordering::SeqCst);
+    if let Some(w) = overlay(&app) {
+        if on {
+            fit_overlay(&w);
+            let _ = w.set_ignore_cursor_events(true);
+            let _ = w.show();
+        }
+        let _ = w.emit("aura", serde_json::json!({ "on": on, "mode": mode }));
     }
 }
 
@@ -90,7 +115,7 @@ fn annotate_marks(app: AppHandle, marks: Vec<Note>) {
 fn clear_annotations(app: AppHandle) {
     if let Some(w) = overlay(&app) {
         let _ = w.emit("clear", ());
-        let _ = w.hide();
+        if !AURA.load(Ordering::SeqCst) { let _ = w.hide(); }
     }
 }
 
@@ -107,6 +132,8 @@ fn hide_bar(app: AppHandle) { if let Some(w) = app.get_webview_window("bar") { l
 #[tauri::command]
 fn stop_all(app: AppHandle) {
     let _ = app.emit("meeai://stop", ());
+    AURA.store(false, Ordering::SeqCst);
+    if let Some(w) = overlay(&app) { let _ = w.emit("aura", serde_json::json!({ "on": false, "mode": "" })); }
     clear_annotations(app);
 }
 
@@ -164,6 +191,7 @@ fn summon(app: &AppHandle) {
 pub fn run() {
     let summon_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     let stop_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
+    let listen_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
 
     tauri::Builder::default()
         .manage(Engines::default())
@@ -171,27 +199,51 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--background"])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts([summon_key, stop_key])
+                .with_shortcuts([summon_key, stop_key, listen_key])
                 .expect("shortcuts")
                 .with_handler(move |app, sc, ev| {
+                    // Summon key: a tap opens the quick bar, holding it talks (push to talk) until release.
+                    if *sc == summon_key {
+                        if ev.state() == ShortcutState::Pressed {
+                            if HELD.swap(true, Ordering::SeqCst) { return; } // key repeat
+                            let id = PRESS_ID.fetch_add(1, Ordering::SeqCst) + 1;
+                            let app = app.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_millis(320));
+                                if HELD.load(Ordering::SeqCst) && PRESS_ID.load(Ordering::SeqCst) == id {
+                                    TALKING.store(true, Ordering::SeqCst);
+                                    let _ = app.emit("meeai://ptt", serde_json::json!({ "down": true }));
+                                }
+                            });
+                        } else {
+                            HELD.store(false, Ordering::SeqCst);
+                            if TALKING.swap(false, Ordering::SeqCst) {
+                                let _ = app.emit("meeai://ptt", serde_json::json!({ "down": false }));
+                            } else {
+                                summon(app);
+                            }
+                        }
+                        return;
+                    }
                     if ev.state() != ShortcutState::Pressed { return; }
-                    if *sc == summon_key { summon(app) }
-                    else if *sc == stop_key { stop_all(app.clone()) }
+                    if *sc == stop_key { stop_all(app.clone()) }
+                    else if *sc == listen_key { let _ = app.emit("meeai://listen-toggle", ()); }
                 })
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
             screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
-            annotate, clear_annotations, show_bar, hide_bar, show_main, stop_all,
+            annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(|app| {
             let h = app.handle();
             let open = MenuItem::with_id(h, "open", "Open MeeAi", true, None::<&str>)?;
-            let talk = MenuItem::with_id(h, "talk", "Ask something (Ctrl+Alt+Space)", true, None::<&str>)?;
+            let talk = MenuItem::with_id(h, "talk", "Ask something (tap Ctrl+Alt+Space, hold to talk)", true, None::<&str>)?;
+            let listen = MenuItem::with_id(h, "listen", "Listen on or off (Ctrl+Alt+M)", true, None::<&str>)?;
             let stop = MenuItem::with_id(h, "stop", "Stop everything (Ctrl+Alt+X)", true, None::<&str>)?;
             let quit = MenuItem::with_id(h, "quit", "Quit MeeAi", true, None::<&str>)?;
-            let menu = Menu::with_items(h, &[&open, &talk, &stop, &PredefinedMenuItem::separator(h)?, &quit])?;
+            let menu = Menu::with_items(h, &[&open, &talk, &listen, &stop, &PredefinedMenuItem::separator(h)?, &quit])?;
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().cloned().ok_or("no icon")?)
                 .tooltip("MeeAi is running")
@@ -200,6 +252,7 @@ pub fn run() {
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "open" => show_main_window(app),
                     "talk" => summon(app),
+                    "listen" => { let _ = app.emit("meeai://listen-toggle", ()); }
                     "stop" => stop_all(app.clone()),
                     "quit" => {
                         engines::stop_all(&app.state::<Engines>());
