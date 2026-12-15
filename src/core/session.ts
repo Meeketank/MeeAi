@@ -31,6 +31,8 @@ export interface SessionOptions {
   pace?: () => number
   /** Reads text aloud ("read this"). */
   speak?: (text: string) => void
+  /** The built-in AI writes text for "write a letter to ...". Null when it is not available. */
+  compose?: (prompt: string) => Promise<string | null>
   /** Short spoken and shown status while working: "Opening Word", "One moment, it's loading". */
   narrate?: (text: string) => void
   settle?: SettleOptions
@@ -72,7 +74,16 @@ export class Session {
     await settle(this.o.bridge, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
     const t0 = now()
     // A text box with the keyboard focus; apps that draw their own text get 3 s and then are typed into anyway.
-    while (!this.stopped && now() - t0 < 3000 && !(await this.o.bridge.screen()).controls.some((c) => c.focused && (c.role === 'edit' || c.role === 'document'))) await sleep(150)
+    const editable = async () => { const s = await this.o.bridge.screen(); return { s, ok: s.controls.some((c) => c.focused && (c.role === 'edit' || c.role === 'document')) } }
+    let r = await editable()
+    while (!this.stopped && now() - t0 < 3000 && !r.ok) { await sleep(150); r = await editable() }
+    // Word, Excel and PowerPoint open on their start screen: make a blank one to type into.
+    if (!r.ok && /^(winword|powerpnt|excel)$/i.test(r.s.process)) {
+      this.tell('Making a new blank document.')
+      await this.o.bridge.press('Ctrl+N')
+      const t1 = now()
+      while (!this.stopped && now() - t1 < 6000 && !(await editable()).ok) await sleep(200)
+    }
     await sleep(150)
   }
 
@@ -362,6 +373,17 @@ export class Session {
 
   private async step(a: Action) {
     const b = this.o.bridge
+    if (a.kind === 'write') {
+      this.tell('Writing it.')
+      const text = await this.o.compose?.(a.prompt).catch(() => null)
+      if (!text) {
+        this.note('warn', 'The built-in AI is not ready yet, so I cannot write that. It finishes setting up on Home.')
+        this.queue = []
+        return this.metric({ kind: 'write', readMs: 0, findMs: 0, actMs: 0, settleMs: 0, outcome: 'failed' })
+      }
+      a = { kind: 'type', text }
+      this.fresh = true
+    }
     const t0 = now()
     let screen = await b.screen()
     const readMs = now() - t0

@@ -101,6 +101,27 @@ export function localPlanner(baseUrl: string, notes: () => string[], fetcher: ty
   }
 }
 
+/** Writes text for "write a letter to my manager asking for leave", with the same local server. */
+export function localWriter(baseUrl: string, fetcher: typeof fetch = fetch) {
+  return async (prompt: string): Promise<string | null> => {
+    if (!baseUrl || !isLoopback(baseUrl)) return null
+    try {
+      const res = await fetcher(`${baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ temperature: 0.6, max_tokens: 700, messages: [
+          { role: 'system', content: 'Write exactly the text the person asks for, ready to paste: plain text, no title line unless asked, no notes before or after, no markdown, no em dashes. Leave [Name] style blanks for details you do not know.' },
+          { role: 'user', content: prompt }] }),
+        signal: AbortSignal.timeout(90000),
+      })
+      if (!res.ok) return null
+      const j = await res.json()
+      const text = String(j?.choices?.[0]?.message?.content ?? '').replace(/[*#`]/g, '').replace(/\s*[\u2013\u2014]\s*/g, ', ').trim()
+      return text || null
+    } catch { return null }
+  }
+}
+
 /** Splits a command line the way a person typed it: spaces separate, double quotes group. */
 export function splitArgs(line: string): string[] {
   return [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2])

@@ -1,7 +1,7 @@
 import type { Action, ScreenInfo, Verdict } from './types'
 
-const IRREVERSIBLE = /\b(delete|remove|erase|wipe|format|uninstall|empty|discard|permanently|shred|overwrite|reset|recycle bin|trash|bin)\b|हटाएं|हटाओ|मिटाएं|डिलीट/i
-const OUTWARD = /\b(send|submit|post|publish|reply|forward|share|upload|tweet|email|mail)\b|भेजें|भेजो|शेयर/i
+const IRREVERSIBLE = /\b(shut down|shutdown|restart|sign out|log off|delete|remove|erase|wipe|format|uninstall|empty|discard|permanently|shred|overwrite|reset|recycle bin|trash|bin)\b|हटाएं|हटाओ|मिटाएं|डिलीट/i
+const OUTWARD = /\b(call|video call|voice call|send|submit|post|publish|reply|forward|share|upload|tweet|email|mail)\b|भेजें|भेजो|शेयर/i
 const MONEY = /\b(pay|payment|purchase|buy|checkout|order|transfer|donate|subscribe|place order|confirm order|withdraw|invest)\b|भुगतान|खरीदें|ऑर्डर/i
 const SENSITIVE_WINDOW = /(पासवर्ड|लॉग इन|लॉगिन|बैंक|password|passcode|sign in|log ?in|banking|netbanking|bank|upi|payment|card number|cvv|otp|two-factor|2fa|credential|vault|keychain|wallet)/i
 const DANGEROUS_KEYS = /^(shift\+delete|ctrl\+shift\+delete|alt\+f4|ctrl\+alt\+delete)$/i
@@ -29,6 +29,7 @@ export function describe(a: Action): string {
     case 'switch': return `switch to ${a.app}`
     case 'marks': return a.show ? 'show numbers on controls' : 'hide the numbers'
     case 'drag': return `drag ${a.from.name ?? 'an item'} to ${a.to.name ?? 'a place'}`
+    case 'write': return `write ${a.prompt.replace(/^(?:write|draft|compose|create)\s+/i, '')}`
   }
 }
 

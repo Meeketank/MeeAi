@@ -24,6 +24,8 @@ export type Action =
   | { kind: 'switch'; app: string }
   | { kind: 'marks'; show: boolean }
   | { kind: 'drag'; from: Target; to: Target }
+  /** The built-in AI writes the text (a letter, a paragraph), then it is typed where the cursor is. */
+  | { kind: 'write'; prompt: string }
 
 export interface Control {
   name: string

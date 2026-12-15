@@ -82,3 +82,20 @@ describe('the built-in AI reads what the rules got wrong', () => {
     expect(b.calls.some((c) => c.startsWith('open:') || c.startsWith('launch:'))).toBe(false)
   })
 })
+
+describe('writing with the built-in AI', () => {
+  it('types what the AI wrote', async () => {
+    const b = new MockBridge()
+    b.controls.push({ name: 'Text Editor', role: 'edit', x: 0, y: 200, w: 800, h: 400, password: false, focused: true, value: '' })
+    const s = new Session({ bridge: b, rules: () => parseRules(''), confirm: async () => true, pace: () => 0, settle: FAST, compose: async () => 'Dear Sir, I request leave.' })
+    await s.say('write a letter to my manager asking for leave'); await done(s)
+    expect(b.calls).toContain('type:Dear Sir, I request leave.')
+  })
+  it('says so when the AI is not ready, and types nothing', async () => {
+    const b = new MockBridge()
+    const s = new Session({ bridge: b, rules: () => parseRules(''), confirm: async () => true, pace: () => 0, settle: FAST, compose: async () => null })
+    await s.say('write a poem about rain'); await done(s)
+    expect(b.calls.some((c) => c.startsWith('type:'))).toBe(false)
+    expect(s.log.some((e) => /not ready/.test(e.text))).toBe(true)
+  })
+})

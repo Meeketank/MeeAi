@@ -1,7 +1,7 @@
 import { Session, type StepMetric } from './core/session'
 import { ClauseCommitter } from './core/stream'
 import { parseRules, notes } from './core/rules'
-import { localPlanner } from './core/llm'
+import { localPlanner, localWriter } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord } from './core/parser'
 import { VoiceListener, speak, micMeter } from './core/voice'
@@ -91,6 +91,7 @@ function build(): Session {
     bridge,
     rules: () => parseRules(settings().rules),
     speak: (text) => say(text),
+    compose: (prompt) => localWriter(view.brain.state === 'ready' ? view.brain.url : settings().llmUrl)(prompt),
     narrate: (text) => { caption(text, 'me'); if (settings().speakStatus) say(text) },
     trust: effectiveTrust,
     pace: () => settings().pace,

@@ -15,7 +15,7 @@ export const APP_ALIASES: Record<string, string> = {
   calc: 'calc', paint: 'mspaint', chrome: 'chrome', edge: 'msedge', firefox: 'firefox',
   explorer: 'explorer', 'file explorer': 'explorer', files: 'explorer', terminal: 'wt',
   cmd: 'cmd', powershell: 'powershell', code: 'code', 'vs code': 'code', outlook: 'outlook',
-  settings: 'ms-settings:', 'task manager': 'taskmgr',
+  settings: 'ms-settings:', 'task manager': 'taskmgr', 'control panel': 'control', 'snipping tool': 'snippingtool',
 }
 
 /** Everyday phrases that are really a shortcut. */
@@ -54,7 +54,7 @@ function clause(c: string): Action[] | null {
   if (office) return office
   const pc = pcClause(s)
   if (pc) return pc
-  const k = EVERYDAY[s.toLowerCase().replace(/\s+(it|this|that|the file|the window|everything)$/, '')]
+  const k = EVERYDAY[s.toLowerCase().replace(/\s+(it|this|that|the file|the window|everything|this text|the text|this page|the page|this document|the document|the selection|this file|this tab|the tab)$/, '')]
   if (k) return [{ kind: 'key', combo: k }]
   if ((m = s.match(/^close\s+(?:the\s+)?(.+?)(?:\s+window)?$/i)) && !/^(it|this|that|window)$/i.test(m[1])) return [{ kind: 'switch', app: cleanApp(m[1]) }, { kind: 'key', combo: 'Alt+F4' }]
   if ((m = s.match(/^(?:drag|move)\s+(?:the\s+)?(.+?)\s+(?:to|onto|into|on)\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'drag', from: { name: tidy(m[1]) }, to: { name: tidy(m[2]) } }]
@@ -101,7 +101,7 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go|copy|paste|close|drag)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {

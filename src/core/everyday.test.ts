@@ -33,3 +33,19 @@ describe('everyday windows, chats, mail and folders', () => {
     expect(parse('search for tom and jerry').actions).toContainEqual({ kind: 'type', text: 'tom and jerry' })
   })
 })
+
+describe('more everyday jobs', () => {
+  it('writes with the built-in AI and keeps mail drafts as drafts', () => {
+    expect(parse('open word, write a letter to my manager asking for leave').actions).toEqual([{ kind: 'open', app: 'winword' }, { kind: 'write', prompt: 'write a letter to my manager asking for leave' }])
+    expect(kinds('compose a new email')).toEqual(['open:mailto:'])
+  })
+  it('PC, files and documents', () => {
+    expect(kinds('shut down the pc')).toContain('click')
+    expect(kinds('set volume to 50')).toEqual(['VolumeDown', 'VolumeUp'])
+    expect(kinds('create a new folder called projects')).toEqual(['Ctrl+Shift+N', 'wait', 'type', 'Enter'])
+    expect(kinds('change font size to 14')[0]).toBe('Ctrl+Shift+P')
+    expect(kinds('copy this text')).toEqual(['Ctrl+C'])
+    expect(kinds('play despacito on youtube')[0]).toMatch(/^open:https:\/\/www\.youtube\.com\/results/)
+    expect(kinds('send hi to rahul on whatsapp')[0]).toBe('switch:whatsapp')
+  })
+})
