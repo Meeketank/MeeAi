@@ -1,0 +1,74 @@
+import type { Action } from './types'
+
+export interface Parsed {
+  actions: Action[]
+  /** Parts of the sentence the offline parser could not read. */
+  unknown: string[]
+}
+
+const APP_ALIASES: Record<string, string> = {
+  excel: 'excel', word: 'winword', powerpoint: 'powerpnt', notepad: 'notepad', calculator: 'calc',
+  calc: 'calc', paint: 'mspaint', chrome: 'chrome', edge: 'msedge', firefox: 'firefox',
+  explorer: 'explorer', 'file explorer': 'explorer', files: 'explorer', terminal: 'wt',
+  cmd: 'cmd', powershell: 'powershell', code: 'code', 'vs code': 'code', outlook: 'outlook',
+  settings: 'ms-settings:', 'task manager': 'taskmgr',
+}
+
+const KEYWORDS: Record<string, string> = {
+  enter: 'Enter', return: 'Enter', escape: 'Esc', esc: 'Esc', tab: 'Tab', space: 'Space',
+  delete: 'Delete', backspace: 'Backspace', 'page down': 'PageDown', 'page up': 'PageUp',
+}
+
+function cleanApp(s: string): string {
+  const key = s.trim().toLowerCase().replace(/^(the|my)\s+/, '').replace(/\s+(app|application|program)$/, '')
+  return APP_ALIASES[key] ?? key
+}
+
+function combo(s: string): string {
+  const parts = s.toLowerCase().replace(/\bcontrol\b/g, 'ctrl').split(/\s*\+\s*|\s+/).filter(Boolean)
+  return parts.map((p) => KEYWORDS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join('+')
+}
+
+function clause(c: string): Action[] | null {
+  const s = c.trim().replace(/[.!]+$/, '')
+  let m: RegExpMatchArray | null
+  if ((m = s.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+)$/i))) return [{ kind: 'open', app: cleanApp(m[1]) }]
+  if ((m = s.match(/^(?:type|write|enter)\s+["“'](.+)["”']$/i)) || (m = s.match(/^(?:type|write|enter)\s+(.+)$/i)))
+    return [{ kind: 'type', text: m[1] }]
+  if ((m = s.match(/^search(?: for)?\s+(.+)$/i))) return [{ kind: 'key', combo: 'Ctrl+L' }, { kind: 'type', text: m[1] }, { kind: 'key', combo: 'Enter' }]
+  if ((m = s.match(/^(?:press|hit)\s+(.+)$/i))) return [{ kind: 'key', combo: combo(m[1]) }]
+  if ((m = s.match(/^double[- ]?click(?: on)?\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'click', target: { name: tidy(m[1]) }, double: true }]
+  if ((m = s.match(/^right[- ]?click(?: on)?\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'click', target: { name: tidy(m[1]) }, button: 'right' }]
+  if ((m = s.match(/^(?:click|tap|select|choose|press the)(?: on)?\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'click', target: { name: tidy(m[1]) } }]
+  if ((m = s.match(/^(?:where is|show me|point (?:at|to)|find)\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'annotate', target: { name: tidy(m[1]) }, label: tidy(m[1]) }]
+  if ((m = s.match(/^scroll\s+(up|down)(?:\s+(\d+))?/i))) return [{ kind: 'scroll', dy: (m[1].toLowerCase() === 'down' ? 1 : -1) * Number(m[2] ?? 3) }]
+  if ((m = s.match(/^(?:wait|pause)(?: for)?\s+(\d+(?:\.\d+)?)\s*(s|sec|seconds?|ms|milliseconds?)?/i)))
+    return [{ kind: 'wait', ms: Number(m[1]) * (m[2]?.toLowerCase().startsWith('ms') || m[2]?.toLowerCase().startsWith('milli') ? 1 : 1000) }]
+  if ((m = s.match(/^(?:say|tell me)\s+(.+)$/i))) return [{ kind: 'say', text: m[1] }]
+  return null
+}
+
+function tidy(s: string): string {
+  return s.replace(/\s+(button|icon|menu|option|tab|link|field)$/i, '').replace(/^["“']|["”']$/g, '').trim()
+}
+
+/** Splits quoted text away first so "type 'a, then b'" stays whole. */
+export function parse(input: string): Parsed {
+  const quoted: string[] = []
+  const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search)\b))/i).filter((p) => p.trim())
+  const actions: Action[] = []
+  const unknown: string[] = []
+  for (const p of parts) {
+    const restored = p.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)])
+    const r = clause(restored)
+    if (r) actions.push(...r)
+    else unknown.push(restored.trim())
+  }
+  return { actions, unknown }
+}
+
+/** Words that mean "interrupt me now" while a task is running. */
+export function isStopWord(s: string): boolean {
+  return /^(stop|cancel|abort|halt|wait|hold on|enough|no|undo that)\b/i.test(s.trim())
+}

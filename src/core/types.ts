@@ -1,0 +1,66 @@
+export type Button = 'left' | 'right'
+
+export interface Target {
+  /** Visible name of the control, matched loosely. */
+  name?: string
+  role?: string
+  x?: number
+  y?: number
+}
+
+export type Action =
+  | { kind: 'open'; app: string }
+  | { kind: 'click'; target: Target; button?: Button; double?: boolean }
+  | { kind: 'type'; text: string }
+  | { kind: 'key'; combo: string }
+  | { kind: 'scroll'; dy: number }
+  | { kind: 'wait'; ms: number }
+  | { kind: 'annotate'; target: Target; label: string }
+  | { kind: 'say'; text: string }
+
+export interface Control {
+  name: string
+  role: string
+  x: number
+  y: number
+  w: number
+  h: number
+  password: boolean
+}
+
+export interface ScreenInfo {
+  windowTitle: string
+  process: string
+  controls: Control[]
+}
+
+export type Risk = 'safe' | 'confirm' | 'blocked'
+
+export interface Verdict {
+  risk: Risk
+  reason: string
+}
+
+export type SessionState = 'idle' | 'running' | 'waiting' | 'paused' | 'done' | 'stopped' | 'failed'
+
+export interface LogEntry {
+  at: number
+  level: 'info' | 'action' | 'warn' | 'confirm' | 'blocked'
+  text: string
+}
+
+/** Everything the agent can do to the machine. Implemented natively on Windows, mocked in tests. */
+export interface Bridge {
+  screen(): Promise<ScreenInfo>
+  openApp(app: string): Promise<void>
+  click(x: number, y: number, button: Button, double: boolean): Promise<void>
+  typeText(text: string): Promise<void>
+  press(combo: string): Promise<void>
+  scroll(dy: number): Promise<void>
+  /** True when the person touched mouse or keyboard since the agent's last action. */
+  userTookOver(): Promise<boolean>
+  /** Marks the current input state as "ours" so the next check only sees real user input. */
+  markOwnInput(): Promise<void>
+  annotate(x: number, y: number, label: string): Promise<void>
+  clearAnnotations(): Promise<void>
+}
