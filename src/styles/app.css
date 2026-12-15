@@ -119,3 +119,10 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .heard { margin: 8px 0 0; font-style: italic; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; } .stats div { background: rgba(0,0,0,.25); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; } .stats b { font-size: 22px; } .stats span { color: var(--muted); font-size: 12px; }
 .perf { width: 100%; border-collapse: collapse; } .perf td, .perf th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); } .perf th { color: var(--muted); font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.chips.left { justify-content: flex-start; margin-top: 8px; }
+.chipgroup { display: inline-flex; }
+.chipgroup .chip:first-child { border-radius: 999px 0 0 999px; border-right: 0; padding-right: 10px; }
+.chip.icononly { border-radius: 0 999px 999px 0; padding: 7px 10px; display: inline-flex; align-items: center; }
+.chip.icononly .ico svg { width: 14px; height: 14px; }
+.card.suggest { border-color: var(--violet); }

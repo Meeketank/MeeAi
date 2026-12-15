@@ -49,10 +49,12 @@ export function officeClause(raw: string): Action[] | null {
   if ((m = s.match(/^(?:find|switch to|go to|open)\s+(?:the\s+)?(.+?)\s+tab$/i)) || (m = s.match(/^(?:find|search)\s+(?:the\s+)?tab\s+(?:for\s+|named\s+|called\s+)?(.+)$/i)))
     return [key('Ctrl+Shift+A'), pause(500), type(unq(m[1])), pause(300), key('Enter')]
   if ((m = s.match(/^(?:search|find|look)\s+(?:for\s+)?(.+?)\s+(?:on|in|inside)\s+(?:this|the)\s+(?:page|tab|site|document|doc|sheet|file|website)$/i)) ||
-      (m = s.match(/^(?:find|search)\s+(?:in|inside|on)\s+(?:this|the)\s+(?:page|tab|document|sheet)\s+(?:for\s+)?(.+)$/i)))
+      (m = s.match(/^(?:find|search)\s+(?:in|inside|on)\s+(?:this\s+|the\s+)?(?:page|tab|document|sheet)\s+(?:for\s+)?(.+)$/i)))
     return [key('Ctrl+F'), pause(400), type(unq(m[1])), key('Enter')]
   if ((m = s.match(/^(?:search|look up|find)\s+(?:for\s+)?(.+?)\s+(?:on|in)\s+(google|youtube|wikipedia|amazon|flipkart|github|bing|maps)$/i)))
     return [{ kind: 'open', app: SITES[m[2].toLowerCase()](q(m[1])) }]
+  if ((m = s.match(/^(?:search|look up)\s+(?:on\s+)?(google|youtube|wikipedia|amazon|flipkart|github|bing|maps)\s+(?:for\s+)?(.+)$/i)))
+    return [{ kind: 'open', app: SITES[m[1].toLowerCase()](q(m[2])) }]
   if ((m = s.match(/^(?:go to|open|visit)\s+(?:the\s+)?(?:website\s+|site\s+)?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[\w./-]*)?)$/i)))
     return [{ kind: 'open', app: m[1].startsWith('http') ? m[1] : `https://${m[1]}` }]
 
@@ -83,7 +85,7 @@ export function officeClause(raw: string): Action[] | null {
   if (/^(?:bold|make (?:it|this) bold)$/i.test(s)) return [key('Ctrl+B')]
   if (/^(?:italic|make (?:it|this) italic)$/i.test(s)) return [key('Ctrl+I')]
   if (/^(?:underline|underline (?:it|this))$/i.test(s)) return [key('Ctrl+U')]
-  if (/^(?:centre|center)\s*(?:it|this|align)?$/i.test(s)) return [key('Ctrl+E')]
+  if (/^(?:centre|center)\s*(?:it|this|align|text|the text)?$/i.test(s)) return [key('Ctrl+E')]
   if (/^(?:select|highlight)\s+(?:the\s+)?(?:line|this line)$/i.test(s)) return [key('Home'), key('Shift+End')]
   if (/^(?:select|highlight)\s+(?:the\s+)?(?:word|previous word)$/i.test(s)) return [key('Ctrl+Shift+Left')]
   if ((m = s.match(/^save\s+(?:it\s+|this\s+)?as\s+(.+)$/i))) return [key('F12'), pause(900), type(unq(m[1])), key('Enter')]

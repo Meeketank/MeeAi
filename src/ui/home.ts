@@ -1,7 +1,9 @@
 import { h, icon } from './dom'
 import { BRAND } from '../core/brand'
 import { view, run } from '../controller'
-import { settings } from '../store'
+import { settings, update } from '../store'
+import { suggestPlaybook } from '../core/skills'
+import { addPlaybook } from '../core/playbooks'
 import { commandBox, orb, statePill } from './common'
 import { go } from '../nav'
 import { t } from '../i18n'
@@ -17,6 +19,7 @@ const IDEAS: [string, string][] = [
 export function homeView(): HTMLElement {
   const s = settings()
   const recent = s.history.slice(0, 5)
+  const repeat = suggestPlaybook(s.history, s.playbooks)
   return h('section', { class: 'home' },
     h('div', { class: 'hero' },
       orb(),
@@ -30,6 +33,10 @@ export function homeView(): HTMLElement {
       h('div', { class: 'card' }, h('h3', {}, t('Summon me anywhere')), h('p', {}, h('kbd', {}, BRAND.summonHotkey), t(' opens the quick bar')), h('p', {}, h('kbd', {}, BRAND.stopHotkey), t(' stops everything at once'))),
       h('div', { class: 'card clickable', onclick: () => go('engines') }, h('h3', {}, 'Engines'), h('p', { class: 'muted' }, 'Reading the screen works out of the box. Add a local brain and voice for free-form requests and speaking.')),
     ),
+    repeat ? h('div', { class: 'card suggest' },
+      h('h3', {}, t('You do this often')),
+      h('p', { class: 'mono' }, repeat),
+      h('button', { class: 'btn primary', onclick: () => { update({ playbooks: addPlaybook(s.playbooks, repeat.slice(0, 40), repeat) }); go('playbooks') } }, icon('plus'), t('Save as playbook'))) : null,
     h('div', { class: 'card' },
       h('h3', {}, t('Recent tasks')),
       recent.length

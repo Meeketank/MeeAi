@@ -19,7 +19,7 @@ Honest status of every capability, as of version 0.1.0.
 | Visual change detection | Built | Structural diff of the control tree, not pixels |
 | Loading and busy detection | Built | Progress bars, busy labels, "Not responding" |
 | Error dialog detection after a step | Built | Pauses and shows the message |
-| Multi-monitor | Partial | Overlay and OCR cover the primary monitor; clicks work anywhere |
+| Multi-monitor | Partial | Overlay and marks span every monitor; OCR reads the primary one |
 | Event-driven updates instead of polling | Planned | Improvement 6 |
 | Charts, images, icons without names | Not supported | Needs a vision model; see improvements.md |
 
@@ -31,6 +31,9 @@ Honest status of every capability, as of version 0.1.0.
 | Partial transcripts and stop within about a second | Needs engine | |
 | Acting on finished clauses while still speaking | Needs engine | Improvement 4, logic built and tested |
 | Corrections ("wait, only Steel instead") | Built | |
+| Hold to talk (hold Ctrl+Alt+Space) with a glass edge glow and live captions | Built | |
+| Hindi, Hinglish and English (UI and commands) | Built | Offline word and verb rules; Hindi speech needs a multilingual whisper model |
+| Dictation mode ("start dictation") | Needs engine | Types everything you say until "stop dictation" |
 | Spoken replies | Built | Only installed Windows voices, so nothing leaves the PC |
 | Speaker identification, emotion, sound events | Not supported | |
 
@@ -42,7 +45,7 @@ Honest status of every capability, as of version 0.1.0.
 | Free-form requests | Needs engine | llama.cpp with a JSON schema grammar |
 | Mouse: glide, click, double, right, scroll | Built | SendInput |
 | Keyboard: text (Unicode), shortcuts, F-keys, arrows | Built | |
-| Drag and drop, text selection by mouse | Planned | |
+| Drag and drop | Built | `drag "A" to "B"` |
 | Window switching | Built | |
 | Verified steps (checked, not confirmed, failed) | Built | Improvement 1 |
 | Recovery: wait, look again, scroll, OCR, then ask | Built | Bounded: 6 retries per task |
@@ -51,6 +54,10 @@ Honest status of every capability, as of version 0.1.0.
 | Numbered marks | Built | Improvement 5 |
 | Preview (ghost run) and Teach me | Built | |
 | Playbooks with blanks | Built | |
+| Office know-how: Excel cells, formulas, tables, chart, sort, filter, freeze; Word headings, replace, formatting; PowerPoint slides, titles, points, slideshow | Built | Keyboard and ribbon keytips; English Office UI assumed for placeholders |
+| Browser: find a tab, search inside the page, search Google, YouTube and other sites, open a website | Built | Edge and Chrome shortcuts |
+| Skills page with every command, run or preview | Built | Each example is tested |
+| Suggest saving a task done 3 times as a playbook | Built | |
 | Pause when you touch mouse or keyboard | Built | Compares Windows' last-input time with MeeAi's own |
 | Browser DOM automation | Not supported yet | Browsers are driven through their accessibility tree like any app |
 | Coding, Excel formulas, Word documents | Partial | Through the interface like a person would; no direct file or API access |

@@ -2,7 +2,8 @@ import { settings } from './store'
 
 /** Hindi text for the interface, keyed by the English text so missing entries fall back to English. */
 const HI: Record<string, string> = {
-  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स',
+  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स', Run: 'चलाओ', Preview: 'पहले देखो', 'You do this often': 'आप यह अक्सर करते हैं', 'Save as playbook': 'प्लेबुक बनाओ',
+  'Things you can say or type, no engine needed. Chain them with "then". Click one to run it, or the eye to preview without touching anything.': 'ये बातें बोलें या लिखें, किसी इंजन की ज़रूरत नहीं। "फिर" से जोड़ें। चलाने के लिए क्लिक करें, या आँख दबाकर बिना कुछ छुए पहले देखें।',
   'What should I do?': 'मैं क्या करूँ?',
   'Tell MeeAi what to do, for example: open notepad, then type "hello"': 'MeeAi को बताइए, जैसे: notepad खोलो फिर "नमस्ते" लिखो',
   'Correct me or say stop': 'बदलाव बताइए या "रुको" कहिए',

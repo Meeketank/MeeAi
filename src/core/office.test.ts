@@ -52,3 +52,12 @@ describe('word and powerpoint', () => {
     expect(keys('excel kholo phir B4 pe jao')).toEqual(['open excel', 'Ctrl+G', '"B4"', 'Enter'])
   })
 })
+
+describe('natural search phrasings', () => {
+  it('site first, then the query', () => {
+    expect(parse('search youtube for lofi music').actions).toEqual([{ kind: 'open', app: 'https://www.youtube.com/results?search_query=lofi+music' }])
+  })
+  it('in-page search without "this"', () => {
+    expect(parse('search in page price').actions[0]).toEqual({ kind: 'key', combo: 'Ctrl+F' })
+  })
+})

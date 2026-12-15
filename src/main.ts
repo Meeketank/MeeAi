@@ -7,6 +7,7 @@ import { settings, subscribe, update } from './store'
 import { homeView } from './ui/home'
 import { liveView } from './ui/live'
 import { playbooksView } from './ui/playbooks'
+import { skillsView } from './ui/skills'
 import { safetyView } from './ui/safety'
 import { enginesView } from './ui/engines'
 import { activityView } from './ui/activity'
@@ -18,6 +19,7 @@ import { t } from './i18n'
 const NAV = [
   ['home', 'Home', 'home', homeView],
   ['live', 'Live', 'live', liveView],
+  ['skills', 'Skills', 'cap', skillsView],
   ['playbooks', 'Playbooks', 'book', playbooksView],
   ['safety', 'Rules and trust', 'shield', safetyView],
   ['engines', 'Engines', 'chip', enginesView],
