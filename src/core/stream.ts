@@ -1,6 +1,6 @@
 import { parse } from './parser'
 
-const SEP = /\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i
+const SEP = /\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i
 
 /**
  * Acts on a sentence while it is still being spoken. A clause is committed once a later clause has

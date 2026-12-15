@@ -29,6 +29,12 @@ fn native_paths_answer_in_time() {
         println!("  windows: {:?}", w.iter().map(|w| (&w.title, &w.process)).collect::<Vec<_>>());
         let s = within("screen_info after launch", 15, native::screen_info).expect("screen_info");
         println!("  front: {:?} ({}), {} controls", s.window_title, s.process, s.controls.len());
+        let focus = |s: &native::ScreenInfo| s.controls.iter().find(|c| c.focused).map(|c| format!("{} {:?} = {:?}", c.role, c.name, c.value));
+        println!("  focused before typing: {:?}", focus(&s));
+        within("type_text", 10, || native::type_text("hello from MeeAi")).expect("type");
+        std::thread::sleep(Duration::from_millis(800));
+        let s = within("screen_info after typing", 15, native::screen_info).expect("screen_info");
+        println!("  focused after typing: {:?}", focus(&s));
         let _ = std::process::Command::new("taskkill").args(["/IM", "notepad.exe", "/F"]).output();
     } else {
         println!("  Notepad is not in the Start menu here");

@@ -201,7 +201,7 @@ try {
             Ok(())
         })).map_err(err)?;
         // Keep listening through pauses; the person ends it with the hotkey.
-        if let Ok(t) = r.Timeouts() { let _ = t.SetEndSilenceTimeout(windows::Foundation::TimeSpan { duration: 8_000_000 }); let _ = t.SetBabbleTimeout(windows::Foundation::TimeSpan { duration: 0 }); }
+        if let Ok(t) = r.Timeouts() { let _ = t.SetEndSilenceTimeout(windows::Foundation::TimeSpan { duration: 5_000_000 }); let _ = t.SetBabbleTimeout(windows::Foundation::TimeSpan { duration: 0 }); }
         session.SetAutoStopSilenceTimeout(windows::Foundation::TimeSpan { duration: 36_000_000_000 }).map_err(err)?;
         session.StartAsync().and_then(|op| op.join()).map_err(err)?;
         *ACTIVE.lock().unwrap() = Some(r);

@@ -64,7 +64,10 @@ pub fn safe_app_name(app: &str) -> Result<&str, String> {
 pub fn safe_link(link: &str) -> Option<&str> {
     let l = link.trim();
     let scheme = l.split(':').next()?.to_ascii_lowercase();
-    let ok = ["http", "https", "mailto", "ms-settings", "search-ms", "ms-clock", "ms-screenclip", "ms-windows-store"].contains(&scheme.as_str());
+    // shell: only for the person's own folders; shell:AppsFolder and others go through the app list.
+    const FOLDERS: [&str; 8] = ["shell:Downloads", "shell:Personal", "shell:Desktop", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:RecycleBinFolder", "shell:Recent"];
+    let ok = ["http", "https", "mailto", "ms-settings", "search-ms", "ms-clock", "ms-screenclip", "ms-windows-store"].contains(&scheme.as_str())
+        || FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(l));
     (ok && l.len() <= 4000 && !l.contains(['\n', '\r', '\0'])).then_some(l)
 }
 
@@ -511,5 +514,7 @@ mod tests {
         assert!(safe_app_name("notepad & del *").is_err());
         assert!(safe_app_name("").is_err());
         assert!(safe_app_name("blank document in it").is_err());
+        assert!(safe_link("shell:My Pictures").is_some());
+        assert!(safe_link("shell:AppsFolder\\x").is_none());
     }
 }

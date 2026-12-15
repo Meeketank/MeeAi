@@ -441,6 +441,8 @@ export class Session {
       case 'switch': {
         this.fresh = true
         try { await b.focus(a.app) } catch (e) {
+          // Not open yet ("split screen word and chrome" with Word closed): start it.
+          if (b.apps && findApp(a.app, await b.apps().catch(() => [])).best) { await this.open(a.app); break }
           this.note('warn', e instanceof Error ? e.message : String(e))
           this.queue = []
           return this.metric({ ...m, outcome: 'failed' })

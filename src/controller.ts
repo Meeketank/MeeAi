@@ -83,7 +83,9 @@ function level(l: number) {
 }
 
 function build(): Session {
-  return new Session({
+  // A replaced session may still report while it winds down; only the current one updates the screen.
+  const mine = () => session === s
+  const s: Session = new Session({
     bridge,
     rules: () => parseRules(settings().rules),
     speak: (text) => say(text),
@@ -105,20 +107,23 @@ function build(): Session {
       publish()
       if (inTauri()) void cmd.showMain()
     }),
-    onState: (s) => {
-      view.state = s
-      if (s === 'done' && settings().speakStatus) say('Done.')
-      if (s === 'failed' && settings().speakStatus) say(view.log.filter((e) => e.level === 'warn').at(-1)?.text.split('. ')[0] ?? 'That did not work.')
-      if (['done', 'stopped', 'failed'].includes(s)) finish()
+    onState: (st) => {
+      if (!mine()) return
+      view.state = st
+      if (st === 'done' && settings().speakStatus) say('Done.')
+      if (st === 'failed' && settings().speakStatus) say(view.log.filter((e) => e.level === 'warn').at(-1)?.text.split('. ')[0] ?? 'That did not work.')
+      if (['done', 'stopped', 'failed'].includes(st)) finish()
       publish()
     },
     onLog: (e) => {
+      if (!mine()) return
       view.log = [...view.log, e]
       if (['action', 'verified', 'unverified', 'confirm', 'blocked', 'warn'].includes(e.level)) caption(e.text.split('. ')[0], 'me')
       if (settings().speakReplies && (e.level === 'warn' || e.level === 'blocked' || e.level === 'confirm')) say(e.text)
       publish()
     },
   })
+  return s
 }
 
 function finish() {
@@ -160,7 +165,10 @@ export async function run(text: string, mode: Mode = 'do', playbookId?: string) 
   if (typing) { view.dictating = true; publish(); await session!.say(`type "${typing[1].replace(/["“”]/g, "'")} "`); return }
   if (DICTATE_ON.test(t)) { view.dictating = true; caption('Dictation on. Everything you say is typed. Say "stop dictation" to end.', 'me'); publish(); return }
   if (DICTATE_OFF.test(t)) { view.dictating = false; caption('Dictation off.', 'me'); publish(); return }
-  if (busy()) { await session!.say(t); return }
+  // A new command while paused (you moved the mouse, or it waits for you) means you are back: drop the old task and do this one.
+  const replacing = session?.state === 'paused'
+  if (replacing) session!.stop('Replaced by your new command.')
+  if (!replacing && busy()) { await session!.say(t); return }
   const pb = findByName(settings().playbooks, t)
   const sentence = pb ? pb.text : t
   if (pb) update({ playbooks: markUsed(settings().playbooks, pb.id) })

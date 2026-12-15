@@ -1,6 +1,7 @@
 import type { Action } from './types'
 import { fromHindi, HINDI_STOP } from './hindi'
 import { officeClause } from './office'
+import { everydayClause } from './everyday'
 import { pcClause } from './pc'
 
 export interface Parsed {
@@ -47,6 +48,8 @@ function combo(s: string): string {
 function clause(c: string): Action[] | null {
   const s = c.trim().replace(/[.!]+$/, '')
   let m: RegExpMatchArray | null
+  const ev = everydayClause(s)
+  if (ev) return ev
   const office = officeClause(s)
   if (office) return office
   const pc = pcClause(s)
@@ -98,7 +101,7 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go|copy|paste|close|drag)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go|copy|paste|close|drag)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
