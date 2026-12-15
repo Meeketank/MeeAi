@@ -49,3 +49,39 @@ describe('more everyday jobs', () => {
     expect(kinds('send hi to rahul on whatsapp')[0]).toBe('switch:whatsapp')
   })
 })
+
+import { audioCtx } from './voice'
+describe('sites in a browser and mail drafts in one breath', () => {
+  it('drafts in Gmail in the named browser, without "and"', () => {
+    expect(parse('open gmail in chrome draft a mail to test@gmail.com writing hi in it').actions).toEqual([
+      { kind: 'open', app: 'https://mail.google.com/mail/?view=cm&fs=1&to=test%40gmail.com&su=&body=hi', in: 'chrome' },
+    ])
+    expect(parse('open gmail draft a mail to a@b.com about lunch saying see you at 1').actions[0]).toEqual(
+      { kind: 'open', app: 'https://mail.google.com/mail/?view=cm&fs=1&to=a%40b.com&su=lunch&body=see%20you%20at%201' })
+  })
+  it('opens a site in a named browser', () => {
+    expect(parse('open youtube in edge').actions).toEqual([{ kind: 'open', app: 'https://www.youtube.com', in: 'edge' }])
+    expect(parse('open chrome and go to youtube').actions).toEqual([{ kind: 'open', app: 'https://www.youtube.com', in: 'chrome' }])
+    expect(parse('open amazon.in on firefox').actions).toEqual([{ kind: 'open', app: 'https://amazon.in', in: 'firefox' }])
+  })
+  it('keeps the plain cases', () => {
+    expect(parse('draft a mail to test@gmail.com writing hi').actions).toEqual([{ kind: 'open', app: 'mailto:test@gmail.com?subject=&body=hi' }])
+    expect(parse('open blank document in word').actions[0]).not.toHaveProperty('in')
+  })
+  it('sizes whisper to the clip', () => {
+    expect(audioCtx(1)).toBe(200)
+    expect(audioCtx(10)).toBe(564)
+    expect(audioCtx(60)).toBe(1500)
+  })
+})
+
+import { ClauseCommitter } from './stream'
+it('while speaking, an inbox waits for the draft that follows', () => {
+  const c = new ClauseCommitter()
+  c.push('open gmail in chrome and draft a mail to')
+  expect(c.push('open gmail in chrome and draft a mail to a@b.com')).toEqual([])
+  expect(c.final('open gmail in chrome and draft a mail to a@b.com saying hi')).toContain('open gmail in chrome')
+  const d = new ClauseCommitter()
+  d.push('open notepad and type')
+  expect(d.push('open notepad and type hi')).toEqual(['open notepad'])
+})

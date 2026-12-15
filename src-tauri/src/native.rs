@@ -43,6 +43,26 @@ pub struct ScreenInfo {
 }
 
 /// Refuses anything that could chain shell commands. Apps are launched by name only.
+/// Browser names people say, as the program Windows knows.
+pub fn browser_exe(name: &str) -> Result<&'static str, String> {
+    Ok(match name.trim().to_lowercase().as_str() {
+        "chrome" | "google chrome" => "chrome.exe",
+        "edge" | "microsoft edge" | "msedge" => "msedge.exe",
+        "firefox" | "mozilla firefox" | "mozilla" => "firefox.exe",
+        "brave" => "brave.exe",
+        "opera" => "opera.exe",
+        "vivaldi" => "vivaldi.exe",
+        other => return Err(format!("\"{other}\" is not a browser I know.")),
+    })
+}
+
+/// Only plain web links, with nothing that could end the quoted argument.
+pub fn safe_url(url: &str) -> Result<&str, String> {
+    let u = url.trim();
+    let ok = (u.starts_with("https://") || u.starts_with("http://")) && u.len() < 4000 && !u.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"');
+    if ok { Ok(u) } else { Err("That is not a web link I can open.".into()) }
+}
+
 pub fn safe_app_name(app: &str) -> Result<&str, String> {
     let a = app.trim();
     if a.is_empty() || a.len() > 120 {
@@ -216,6 +236,17 @@ mod imp {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Could not open {a}: {e}"))
+    }
+
+    /// A web link in a named browser ("chrome", "edge"). ShellExecute finds the browser through App Paths and gets
+    /// the link as one argument, so nothing passes through a shell.
+    pub fn open_in(browser: &str, url: &str) -> Result<(), String> {
+        let exe = browser_exe(browser)?;
+        let url = safe_url(url)?;
+        use windows::core::HSTRING;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        let r = unsafe { ShellExecuteW(None, &HSTRING::from("open"), &HSTRING::from(exe), &HSTRING::from(format!("\"{url}\"")), None, SW_SHOWNORMAL) };
+        if r.0 as isize > 32 { Ok(()) } else { open_app(url).map_err(|_| format!("{browser} is not installed, and the link did not open in the default browser either.")) }
     }
 
     fn send(inputs: &[INPUT]) -> Result<(), String> {
@@ -478,6 +509,7 @@ mod imp {
     pub fn mark_own_input() {}
     pub fn user_took_over() -> bool { false }
     pub fn open_app(app: &str) -> Result<(), String> { safe_app_name(app)?; Err(NO.into()) }
+    pub fn open_in(b: &str, u: &str) -> Result<(), String> { browser_exe(b)?; safe_url(u)?; Err(NO.into()) }
     pub fn type_text(_: &str) -> Result<(), String> { Err(NO.into()) }
     pub fn press(combo: &str) -> Result<(), String> { parse_combo(combo)?; Err(NO.into()) }
     pub fn scroll(_: i32) -> Result<(), String> { Err(NO.into()) }
@@ -524,5 +556,15 @@ mod tests {
         assert!(safe_app_name("blank document in it").is_err());
         assert!(safe_link("shell:My Pictures").is_some());
         assert!(safe_link("shell:AppsFolder\\x").is_none());
+    }
+
+    #[test]
+    fn browser_links() {
+        assert_eq!(browser_exe("Google Chrome").unwrap(), "chrome.exe");
+        assert_eq!(browser_exe("edge").unwrap(), "msedge.exe");
+        assert!(browser_exe("cmd").is_err());
+        assert!(safe_url("https://mail.google.com/mail/?view=cm&fs=1&to=a%40b.com&body=hi").is_ok());
+        assert!(safe_url("https://x.com/\" --evil").is_err());
+        assert!(safe_url("file:///C:/x").is_err());
     }
 }

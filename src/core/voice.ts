@@ -28,7 +28,7 @@ export class Vad {
   private loud = 0
   /** Running estimate of background noise, learned while nobody is speaking. */
   floor = -1
-  constructor(public threshold = 0.015, private startFrames = 6, private endFrames = 35) {}
+  constructor(public threshold = 0.015, private startFrames = 6, private endFrames = 25) {}
   /** Feed one 20 ms frame. Returns 'start' or 'end' when the state changes. */
   push(frame: Float32Array): 'start' | 'end' | null {
     const e = rms(frame)
@@ -63,10 +63,20 @@ async function transcribe(url: string, audio: Float32Array, language = 'auto'): 
   form.append('response_format', 'json')
   form.append('temperature', '0')
   form.append('language', language)
+  // Whisper always encodes 30 s of audio; a short command only needs its own length (50 frames a second),
+  // which makes it several times faster. Greedy decoding and no timestamps save more.
+  form.append('audio_ctx', String(audioCtx(audio.length / 16000)))
+  form.append('best_of', '1')
+  form.append('no_timestamps', 'true')
   const r = await fetch(`${url.replace(/\/$/, '')}/inference`, { method: 'POST', body: form })
   if (!r.ok) throw new Error('The speech engine did not answer.')
   const j = await r.json()
   return clean(String(j.text ?? ''))
+}
+
+/** Encoder frames for a clip: its length plus some margin, at least 4 s worth so very short words still decode well. */
+export function audioCtx(seconds: number): number {
+  return Math.min(1500, Math.max(200, Math.ceil(seconds * 50) + 64))
 }
 
 /** Whisper turns noise into stock phrases from its training videos. These alone are never a command. */
@@ -154,8 +164,11 @@ export class VoiceListener {
     return out
   }
 
+  /** How long the last transcription took. On a slow PC partials would only delay the final text, so they pause. */
+  private lastMs = 0
+
   private async partial() {
-    if (this.busy || (!this.vad.speaking && !this.holding)) return
+    if (this.busy || this.lastMs > 1500 || (!this.vad.speaking && !this.holding)) return
     this.busy = true
     try {
       const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12), this.o.language?.())
@@ -167,8 +180,12 @@ export class VoiceListener {
     const audio = this.snapshot()
     this.chunks = []
     if (audio.length < 16000 * 0.3) return
+    // A partial still running would make the final wait behind it.
+    for (let i = 0; this.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 50))
     try {
+      const t0 = performance.now()
       const t = await transcribe(this.o.sttUrl(), audio, this.o.language?.())
+      this.lastMs = (performance.now() - t0) / Math.max(1, audio.length / 16000 / 3)
       if (t) this.o.onText(t, true)
     } catch (e) { this.o.onError?.(e instanceof Error ? e.message : 'Speech recognition failed.') }
   }

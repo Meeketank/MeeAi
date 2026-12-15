@@ -37,6 +37,8 @@ async fn focus_window(query: String) -> Result<String, String> { blocking(move |
 #[tauri::command]
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
 #[tauri::command]
+async fn open_in(browser: String, url: String) -> Result<(), String> { blocking(move || native::open_in(&browser, &url)).await? }
+#[tauri::command]
 fn app_build() -> u32 { update::this_build() }
 /// End-to-end check in CI: the task to run, from MEEAI_SELFTEST.
 #[tauri::command]
@@ -291,7 +293,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])

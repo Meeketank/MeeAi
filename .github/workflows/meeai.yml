@@ -75,7 +75,7 @@ jobs:
             if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $x.h) { throw "$($x.f) checksum mismatch" }
           }
           $llm = Start-Process src-tauri/llama/llama-server.exe -ArgumentList '-m','models/qwen2.5-1.5b-instruct-q4_k_m.gguf','-c','4096','--host','127.0.0.1','--port','39281' -PassThru -WindowStyle Hidden
-          $stt = Start-Process src-tauri/whisper/whisper-server.exe -ArgumentList '-m','models/ggml-small-q5_1.bin','-l','auto','--host','127.0.0.1','--port','39282' -PassThru -WindowStyle Hidden
+          $stt = Start-Process src-tauri/whisper/whisper-server.exe -ArgumentList '-m','models/ggml-small-q5_1.bin','-l','auto','-nf','--host','127.0.0.1','--port','39282' -PassThru -WindowStyle Hidden
           for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:39281/health -UseBasicParsing).StatusCode -eq 200) { break } } catch {}; Start-Sleep 1 }
           node scripts/ai-check.mjs
           Add-Type -AssemblyName System.Speech
@@ -83,8 +83,13 @@ jobs:
           $t0 = Get-Date
           $r = curl.exe -s -F "file=@$env:RUNNER_TEMP\say.wav" -F response_format=json -F language=auto http://127.0.0.1:39282/inference
           "whisper heard: $r in $(((Get-Date) - $t0).TotalSeconds) s"
-          Stop-Process -Id $llm.Id, $stt.Id -ErrorAction SilentlyContinue
           if ($r -notmatch 'notepad') { throw 'the voice server did not hear the sentence' }
+          # The fast settings the app sends (short audio context, greedy, no timestamps) must hear it too.
+          $t0 = Get-Date
+          $f = curl.exe -s -F "file=@$env:RUNNER_TEMP\say.wav" -F response_format=json -F language=auto -F audio_ctx=200 -F best_of=1 -F no_timestamps=true http://127.0.0.1:39282/inference
+          "whisper fast heard: $f in $(((Get-Date) - $t0).TotalSeconds) s"
+          Stop-Process -Id $llm.Id, $stt.Id -ErrorAction SilentlyContinue
+          if ($f -notmatch 'notepad') { throw 'the fast voice settings did not hear the sentence' }
       - run: npm run typecheck
       - run: npm test
       # Includes a smoke test of the real Windows paths (screen read, app list, launch) with time limits.

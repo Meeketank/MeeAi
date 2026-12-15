@@ -74,8 +74,8 @@ export function pcClause(s: string): Action[] | null {
     const where = (rest.match(/\s+(?:in|on|using|with)\s+(gmail|outlook(?:\s+web|\.com)?|office)\b/i) ?? [])[1] ?? ''
     rest = rest.replace(/\s+(?:in|on|using|with)\s+(gmail|outlook(?:\s+web|\.com)?|office)\b/i, '')
     const to = (rest.match(/\bto\s+([^\s,]+(?:\s*,\s*[^\s,]+@[^\s,]+)*)/i) ?? [])[1] ?? ''
-    const subject = (rest.match(/\b(?:about|subject|regarding|re|titled)\s*:?\s+(.+?)(?=\s+(?:saying|that says|with body|body|message|and say|telling)\b|$)/i) ?? [])[1] ?? ''
-    const body = (rest.match(/\b(?:saying|that says|with body|body|message|and say|telling (?:them|him|her))\s*:?\s+(.+)$/i) ?? [])[1] ?? ''
+    const subject = (rest.match(/\b(?:about|subject|regarding|re|titled)\s*:?\s+(.+?)(?=\s+(?:saying|that says|with body|body|message|and say|telling|writing|and write|with (?:the )?text|stating)\b|$)/i) ?? [])[1] ?? ''
+    const body = (rest.match(/\b(?:saying|that says|with body|body|message|and say|telling (?:them|him|her)|writing|and write|with (?:the )?text|stating)\s*:?\s+(.+)$/i) ?? [])[1] ?? ''
     return [draftMail(to, subject.trim(), body.trim().replace(/^(?:that\s+)/i, ''), where)]
   }
 

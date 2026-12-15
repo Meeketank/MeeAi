@@ -10,6 +10,23 @@ const wait = (ms: number): Action => ({ kind: 'wait', ms })
 const toFront = (app: string): Action => ({ kind: 'switch', app })
 const THIS = /^(?:this|the|current|this app|the app|it|that)?\s*(?:window|app)?$/
 
+/** Well-known web apps by the name people say; any other single word or domain becomes its .com site. */
+const WEB: Record<string, string> = {
+  gmail: 'https://mail.google.com', 'google mail': 'https://mail.google.com', mail: 'https://mail.google.com', youtube: 'https://www.youtube.com', google: 'https://www.google.com',
+  'google drive': 'https://drive.google.com', drive: 'https://drive.google.com', 'google docs': 'https://docs.google.com', 'google sheets': 'https://sheets.google.com',
+  'google maps': 'https://maps.google.com', maps: 'https://maps.google.com', 'google calendar': 'https://calendar.google.com', calendar: 'https://calendar.google.com',
+  'whatsapp web': 'https://web.whatsapp.com', whatsapp: 'https://web.whatsapp.com', 'outlook web': 'https://outlook.office.com/mail', outlook: 'https://outlook.office.com/mail',
+  chatgpt: 'https://chatgpt.com', twitter: 'https://x.com', x: 'https://x.com', 'new tab': 'about:blank',
+}
+export function site(name: string): string | null {
+  const n = name.trim().toLowerCase().replace(/^(?:the|my)\s+/, '').replace(/\s+(?:website|site|web|page)$/, '')
+  if (WEB[n]) return WEB[n] === 'about:blank' ? null : WEB[n]
+  if (/^https?:\/\/\S+$/.test(n)) return n
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/.test(n)) return `https://${n}`
+  if (/^[a-z0-9-]{2,30}$/.test(n)) return `https://www.${n}.com`
+  return null
+}
+
 /** Places Windows can open by name. */
 const FOLDERS: Record<string, string> = {
   downloads: 'shell:Downloads', download: 'shell:Downloads', documents: 'shell:Personal', document: 'shell:Personal', desktop: 'shell:Desktop',
@@ -53,6 +70,12 @@ export function everydayClause(raw: string): Action[] | null {
   if ((m = s.match(/^(?:message|text|ping|chat with|send a message to|write to)\s+(.+?)\s+(?:on|in)\s+(\S+(?:\s+\S+)?)(?:\s+(?:saying|that|and say)\s+(.+))?$/i))) return chat(m[2].toLowerCase(), m[1], m[3])
   if ((m = s.match(/^(?:send|say)\s+["“']?(.+?)["”']?\s+to\s+(.+?)\s+(?:on|in)\s+(\S+(?:\s+\S+)?)$/i))) return chat(m[3].toLowerCase(), m[2], m[1])
   if ((m = s.match(/^(video\s+call|voice\s+call|call)\s+(.+?)\s+(?:on|in)\s+(\S+(?:\s+\S+)?)$/i))) return [...chat(m[3].toLowerCase(), m[2]), wait(800), { kind: 'click', target: { name: /video/i.test(m[1]) ? 'Video call' : 'Voice call' } }]
+
+  // A site in a named browser: "open gmail in chrome", "open youtube.com on edge", "open chrome and go to gmail".
+  if ((m = t.match(/^(?:open|go to|show)\s+(?:my\s+|the\s+)?(.+?)\s+(?:in|on|using|with)\s+(?:the\s+)?(google chrome|chrome|microsoft edge|edge|firefox|mozilla firefox|brave|opera|vivaldi)(?:\s+browser)?$/)) && site(m[1]))
+    return [{ kind: 'open', app: site(m[1])!, in: m[2] }]
+  if ((m = t.match(/^open\s+(google chrome|chrome|microsoft edge|edge|firefox|brave|opera|vivaldi)\s+(?:and\s+)?(?:go to|open|visit)\s+(.+)$/)) && site(m[2]))
+    return [{ kind: 'open', app: site(m[2])!, in: m[1] }]
 
   // Mail apps and folders.
   if (/^(?:open|check|show|go to)\s+(?:my\s+)?(?:mail|email|e-mail|inbox|mails|emails)(?:\s+app)?$/.test(t)) return [{ kind: 'open', app: 'outlook' }]

@@ -110,7 +110,7 @@ fn run(app: &AppHandle) -> Result<(), String> {
     let path = |m: &Model| dir.join(m.file).to_string_lossy().into_owned();
     engines::start(&state, "llm", &llama.to_string_lossy(), vec!["-m".into(), path(&MODELS[0]), "-c".into(), "4096".into(), "--parallel".into(), "1".into(), "-t".into(), threads.clone()], LLM_PORT)?;
     // Voice is a bonus: if it cannot start, Windows speech still works.
-    let stt_ok = whisper.is_file() && engines::start(&state, "stt", &whisper.to_string_lossy(), vec!["-m".into(), path(&MODELS[1]), "-l".into(), "auto".into(), "-t".into(), threads], STT_PORT).is_ok();
+    let stt_ok = whisper.is_file() && engines::start(&state, "stt", &whisper.to_string_lossy(), vec!["-m".into(), path(&MODELS[1]), "-l".into(), "auto".into(), "-nf".into(), "-t".into(), threads], STT_PORT).is_ok();
     let url = format!("http://127.0.0.1:{LLM_PORT}");
     let stt = format!("http://127.0.0.1:{STT_PORT}");
     // Loading takes a few seconds; llama-server answers /health with 200 once it can take requests.

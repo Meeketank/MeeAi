@@ -17,6 +17,7 @@ class TauriBridge implements Bridge {
   screen() { return call<ScreenInfo>('screen_info') }
   ocr() { return call<Control[]>('ocr_screen') }
   openApp(app: string) { return call<void>('open_app', { app }) }
+  openIn(browser: string, url: string) { return call<void>('open_in', { browser, url }) }
   apps(refresh = false) { return call<{ name: string; target: string; from: string }[]>('list_apps', { refresh }, 45000) }
   launch(target: string) { return call<void>('launch_app', { target }) }
   quietMs() { return call<number | null>('ui_quiet_ms') }

@@ -18,7 +18,10 @@ export class ClauseCommitter {
     for (let i = this.done; i < complete.length; i++) {
       const c = complete[i]
       if (this.last[i] !== c) break
-      if (!parse(c).actions.length || parse(c).unknown.length) break
+      const p = parse(c)
+      if (!p.actions.length || p.unknown.length) break
+      // A mail inbox or a bare browser waits for the rest: "open gmail in chrome and draft a mail ..." is one compose window.
+      if (p.actions.some((a) => a.kind === 'open' && /^(?:https:\/\/(?:mail\.google\.com|outlook\.office\.com\/mail)\/?|(?:google )?chrome|(?:microsoft )?edge|firefox|brave|opera)$/i.test(a.app))) break
       out.push(c)
       this.done = i + 1
     }

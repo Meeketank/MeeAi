@@ -1,7 +1,7 @@
 import type { Action } from './types'
 import { fromHindi, HINDI_STOP } from './hindi'
 import { officeClause } from './office'
-import { everydayClause } from './everyday'
+import { everydayClause, site } from './everyday'
 import { pcClause } from './pc'
 
 export interface Parsed {
@@ -101,12 +101,24 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b)|\s+(?=(?:(?:draft|compose|write|prepare)\s+(?:me\s+)?(?:an?\s+|the\s+)?|send\s+(?:me\s+)?an?\s+)(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|letter)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
     const restored = dropFiller(p).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)])
-    const r = clause(restored) ?? fallback?.(restored.trim()) ?? null
+    let r = clause(restored) ?? fallback?.(restored.trim()) ?? null
+    // "open gmail in chrome, draft a mail to ...": the draft goes to that Gmail, in that browser, in place of the inbox.
+    const prev = actions.at(-1)
+    const inbox = prev?.kind === 'open' && /^https:\/\/(mail\.google\.com|outlook\.office\.com\/mail)\/?$/.test(prev.app) ? prev : null
+    if (inbox && r?.length === 1 && r[0].kind === 'open' && r[0].app.startsWith('mailto:') && !/\b(?:in|on|using|with)\s+(?:gmail|outlook)\b/i.test(restored)) {
+      r = clause(`${restored} in ${inbox.app.includes('google') ? 'gmail' : 'outlook web'}`) ?? r
+      if (r[0].kind === 'open' && inbox.in) r = [{ ...r[0], in: inbox.in }]
+      actions.pop()
+    }
+    // "open chrome and go to youtube": the site opens in that browser.
+    const browser = prev?.kind === 'open' && /^(?:google chrome|chrome|microsoft edge|edge|msedge|firefox|brave|opera|vivaldi)$/i.test(prev.app) ? prev.app : null
+    const goTo = restored.match(/^(?:go to|open|visit)\s+(.+)$/i)
+    if (browser && goTo && site(goTo[1])) { actions.pop(); r = [{ kind: 'open', app: site(goTo[1])!, in: browser }] }
     if (r) actions.push(...r)
     else unknown.push(restored.trim())
   }

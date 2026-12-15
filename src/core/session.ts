@@ -348,6 +348,12 @@ export class Session {
   }
 
   /** Opens any app the person has: looked up in the Start menu and on the desktop by name. */
+  private async openIn(browser: string, url: string) {
+    this.tell(`Opening ${url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?]/)[0]} in ${browser}`)
+    await this.o.bridge.openIn!(browser, url)
+    await this.bringUp(spokenNames(browser))
+  }
+
   private async open(app: string) {
     const b = this.o.bridge
     this.tell(`Opening ${app}`)
@@ -457,7 +463,7 @@ export class Session {
 
     const a0 = now()
     switch (a.kind) {
-      case 'open': await this.open(a.app); this.fresh = true; break
+      case 'open': await (a.in && b.openIn ? this.openIn(a.in, a.app) : this.open(a.app)); this.fresh = true; break
       case 'click':
         await b.annotate(target!.x, target!.y, a.target.name ?? '')
         await b.click(target!.x, target!.y, a.button ?? 'left', !!a.double)

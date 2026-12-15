@@ -16,7 +16,7 @@ export function describe(a: Action): string {
     case 'open': {
       const to = decodeURIComponent((a.app.match(/^mailto:([^?]*)|[?&]to=([^&]*)/) ?? []).slice(1).find(Boolean) ?? '')
       if (/^mailto:|mail\.google\.com\/mail\/\?view=cm|outlook\.office\.com\/mail\/deeplink\/compose/.test(a.app)) return `open a mail draft${to ? ` to ${to}` : ''} (not sent)`
-      return `open ${a.app}`
+      return `open ${a.app}${a.in ? ` in ${a.in}` : ''}`
     }
     case 'click': return `${a.double ? 'double-click' : a.button === 'right' ? 'right-click' : 'click'} ${a.target.name ?? (a.target.mark !== undefined ? `number ${a.target.mark}` : 'a control')}`
     case 'type': return `type "${a.text.length > 60 ? a.text.slice(0, 57) + '...' : a.text}"`

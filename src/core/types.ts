@@ -11,7 +11,8 @@ export interface Target {
 }
 
 export type Action =
-  | { kind: 'open'; app: string }
+  /** in: a browser to open the link with ("chrome"), instead of the default one. */
+  | { kind: 'open'; app: string; in?: string }
   | { kind: 'click'; target: Target; button?: Button; double?: boolean }
   | { kind: 'type'; text: string }
   | { kind: 'key'; combo: string; times?: number }
@@ -74,6 +75,8 @@ export interface Bridge {
   /** Reads text from pixels when an app exposes no controls. */
   ocr(): Promise<Control[]>
   openApp(app: string): Promise<void>
+  /** Opens a web link in a named browser. Optional: without it the default browser is used. */
+  openIn?(browser: string, url: string): Promise<void>
   /** Every app in the Start menu or on the desktop. Optional: without it apps open by name only. */
   apps?(refresh?: boolean): Promise<{ name: string; target: string; from: string }[]>
   /** Starts an app from apps() by its target. */
