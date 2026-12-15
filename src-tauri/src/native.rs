@@ -227,6 +227,59 @@ mod imp {
         }
         Ok(ScreenInfo { window_title: title, process, controls })
     }
+    /// Reads text straight from pixels with the OCR that ships with Windows. Used when an app
+    /// (a remote desktop, a canvas, a game) exposes nothing through UI Automation.
+    pub fn ocr_screen() -> Result<Vec<Control>, String> {
+        use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+        use windows::Media::Ocr::OcrEngine;
+        use windows::Storage::Streams::DataWriter;
+        use windows::Win32::Graphics::Gdi::*;
+        unsafe {
+            let w = GetSystemMetrics(SM_CXSCREEN);
+            let h = GetSystemMetrics(SM_CYSCREEN);
+            if w <= 0 || h <= 0 { return Ok(vec![]); }
+            let screen = GetDC(None);
+            let mem = CreateCompatibleDC(Some(screen));
+            let bmp = CreateCompatibleBitmap(screen, w, h);
+            let old = SelectObject(mem, bmp.into());
+            let copied = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY).is_ok();
+            let mut info = BITMAPINFO::default();
+            info.bmiHeader = BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
+            };
+            let mut px = vec![0u8; (w * h * 4) as usize];
+            let rows = if copied { GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS) } else { 0 };
+            SelectObject(mem, old);
+            let _ = DeleteObject(bmp.into());
+            let _ = DeleteDC(mem);
+            ReleaseDC(None, screen);
+            if rows == 0 { return Err("Could not capture the screen.".into()); }
+
+            let writer = DataWriter::new().map_err(|e| e.to_string())?;
+            writer.WriteBytes(&px).map_err(|e| e.to_string())?;
+            let buf = writer.DetachBuffer().map_err(|e| e.to_string())?;
+            let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buf, BitmapPixelFormat::Bgra8, w, h)
+                .and_then(|b| SoftwareBitmap::ConvertWithAlpha(&b, BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied))
+                .map_err(|e| e.to_string())?;
+            let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+                .map_err(|_| "No OCR language is installed in Windows.".to_string())?;
+            let result = engine.RecognizeAsync(&bitmap).and_then(|op| op.join()).map_err(|e| e.to_string())?;
+            let mut out = Vec::new();
+            for line in result.Lines().map_err(|e| e.to_string())? {
+                let text = line.Text().map(|t| String::from_utf16_lossy(&t)).unwrap_or_default();
+                let words = line.Words().map_err(|e| e.to_string())?;
+                let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, 0f32, 0f32);
+                for word in words {
+                    let rc = word.BoundingRect().map_err(|e| e.to_string())?;
+                    l = l.min(rc.X); t = t.min(rc.Y); r = r.max(rc.X + rc.Width); b = b.max(rc.Y + rc.Height);
+                }
+                if text.trim().is_empty() || r <= l { continue }
+                out.push(Control { name: text, role: "ocr".into(), x: l as i32, y: t as i32, w: (r - l) as i32, h: (b - t) as i32, password: false });
+            }
+            Ok(out)
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -243,6 +296,7 @@ mod imp {
     pub fn screen_info() -> Result<ScreenInfo, String> {
         Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] })
     }
+    pub fn ocr_screen() -> Result<Vec<Control>, String> { Err(NO.into()) }
 }
 
 pub use imp::*;

@@ -19,6 +19,9 @@ fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl s
 async fn screen_info() -> Result<ScreenInfo, String> { blocking(native::screen_info).await? }
 
 #[tauri::command]
+async fn ocr_screen() -> Result<Vec<native::Control>, String> { blocking(native::ocr_screen).await? }
+
+#[tauri::command]
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
 
 #[tauri::command]
@@ -158,7 +161,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
