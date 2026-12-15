@@ -25,8 +25,8 @@ input.addEventListener('keydown', (e) => {
 
 // Hold the mic (or the orb) to talk; release to send. The main window does the listening.
 const mic = h('button', { class: 'bar-btn', title: t('Hold to talk') }, icon('mic'))
-for (const el of [mic, orb]) {
-  el.addEventListener("pointerdown", (e: PointerEvent) => { el.setPointerCapture(e.pointerId); void bus.emit('meeai://ptt', { down: true }) })
+for (const el of [mic, orb] as HTMLElement[]) {
+  el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); void bus.emit('meeai://ptt', { down: true }) })
   el.addEventListener('pointerup', () => void bus.emit('meeai://ptt', { down: false }))
 }
 
