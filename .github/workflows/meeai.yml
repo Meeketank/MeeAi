@@ -1,6 +1,5 @@
-# Copy this file to .github/workflows/meeai.yml (sessions cannot add workflow files).
 # On every push and pull request: typecheck, test, build the Windows installer.
-# Push a tag like v0.1.0 to publish MeeAi-Setup.exe on the Releases page, which the website links to.
+# Every push to main (and any v* tag) publishes MeeAi-Setup.exe on the Releases page, which the website links to.
 name: MeeAi
 
 on:
@@ -45,10 +44,14 @@ jobs:
           path: |
             MeeAi-Setup.exe
             MeeAi-Setup.exe.sha256
+      # Every merge to main publishes a release, so the website's Download button always gets the newest build.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('MeeAi build {0}', github.run_number) }}
+          make_latest: true
           files: |
             MeeAi-Setup.exe
             MeeAi-Setup.exe.sha256

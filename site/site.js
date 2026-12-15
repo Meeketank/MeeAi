@@ -1,19 +1,25 @@
-// Points the download buttons at the newest release and shows its version and size when GitHub answers.
-// If the lookup fails (offline, private repository, rate limit) the buttons still link to the latest release.
+// Points the download buttons at the newest release, but only once a release with the installer exists,
+// so nobody lands on a GitHub 404. Until then the buttons say the build is on its way.
 (function () {
   var c = window.MEEAI, repo = c.RELEASES_REPO
   var direct = 'https://github.com/' + repo + '/releases/latest/download/' + c.FILE
-  var page = 'https://github.com/' + repo + '/releases/latest'
-  ;['dl', 'dl2'].forEach(function (id) { var a = document.getElementById(id); if (a) a.href = direct })
+  var btns = ['dl', 'dl2'].map(function (id) { return document.getElementById(id) }).filter(Boolean)
+  var info = function (t) { ['dlinfo', 'dlinfo2'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = t }) }
   fetch('https://api.github.com/repos/' + repo + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-    .then(function (r) { if (!r.ok) throw 0; return r.json() })
+    .then(function (r) { if (r.status === 404) throw 'none'; if (!r.ok) throw 'api'; return r.json() })
     .then(function (rel) {
       var asset = (rel.assets || []).filter(function (a) { return a.name === c.FILE })[0]
-      var text = 'Version ' + String(rel.tag_name).replace(/^v/, '') + (asset ? ', ' + (asset.size / 1048576).toFixed(0) + ' MB' : '')
-      ;['dlinfo', 'dlinfo2'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = text + '. Free.' })
+      if (!asset) throw 'none'
+      btns.forEach(function (a) { a.href = asset.browser_download_url })
+      info(String(rel.name || rel.tag_name) + ', ' + (asset.size / 1048576).toFixed(0) + ' MB. Free.')
     })
-    .catch(function () {
-      var e = document.getElementById('dlinfo2')
-      if (e) e.innerHTML = 'If the download does not start, open the <a href="' + page + '">releases page</a>.'
+    .catch(function (why) {
+      if (why === 'none') {
+        btns.forEach(function (a) { a.removeAttribute('href'); a.classList.add('disabled'); a.textContent = 'Windows build on its way' })
+        info('The installer is being built. Check back in about 20 minutes.')
+      } else {
+        // GitHub API unreachable or rate limited: the direct link still works when a release exists.
+        btns.forEach(function (a) { a.href = direct })
+      }
     })
 })()

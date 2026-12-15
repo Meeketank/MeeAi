@@ -43,4 +43,4 @@ Import the repository in Vercel and deploy. `vercel.json` already points the out
 
 ## Release
 
-Copy `build/meeai-workflow.yml` to `.github/workflows/meeai.yml`. Every push builds the installer as a downloadable artifact. Push a tag such as `v0.1.0` to publish `MeeAi-Setup.exe` on the Releases page, which the website's Download button uses.
+`.github/workflows/meeai.yml` builds the installer on Windows for every push. Every merge to main publishes `MeeAi-Setup.exe` on the Releases page, which the website's Download button uses.
