@@ -16,7 +16,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = Result<T, String>> {
     async move { tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string()) }
@@ -190,11 +190,17 @@ fn engine_start(state: tauri::State<Engines>, name: String, exe: String, args: V
 fn brain_prepare(app: AppHandle) { brain::prepare(app) }
 /// The installer runs `meeai --setup` so the models download during install, in a visible window.
 #[tauri::command]
-fn setup_mode() -> bool { std::env::args().any(|a| a == "--setup") }
+fn setup_mode() -> bool { std::env::args().any(|a| a == "--setup") && !SETUP_OVER.load(Ordering::SeqCst) }
+/// Set once the setup screen is done: the same process carries on as the normal app (a second process would
+/// only hand over to this one and quit, leaving nothing open after an update).
+static SETUP_OVER: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 fn setup_start(app: AppHandle) { brain::setup(app) }
 #[tauri::command]
-fn setup_done(app: AppHandle) { app.exit(0) }
+fn setup_done(app: AppHandle) {
+    SETUP_OVER.store(true, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("main") { let _ = w.eval("location.reload()"); }
+}
 #[tauri::command]
 fn brain_status() -> brain::Brain { brain::status() }
 #[tauri::command]
@@ -262,7 +268,17 @@ fn summon(app: &AppHandle) {
     }
 }
 
+/// Writes what went wrong to %LOCALAPPDATA%\MeeAi\problems.log, so a start that fails leaves a reason behind.
+fn log_problem(msg: &str) {
+    let dir = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("MeeAi");
+    let _ = std::fs::create_dir_all(&dir);
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("problems.log")) { let _ = writeln!(f, "[{secs}] {msg}"); }
+}
+
 pub fn run() {
+    std::panic::set_hook(Box::new(|p| log_problem(&format!("MeeAi stopped: {p}"))));
     let summon_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     let stop_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
     let listen_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
@@ -272,9 +288,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main_window(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--background"])))
         .plugin(
+            // Shortcuts are registered in setup, one by one: a key another app already uses must not stop MeeAi from opening.
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts([summon_key, stop_key, listen_key])
-                .expect("shortcuts")
                 .with_handler(move |app, sc, ev| {
                     // Listen key: press once to start listening, again to stop. Only the top pill shows; typing is in the main window.
                     if *sc == summon_key {
@@ -297,8 +312,11 @@ pub fn run() {
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let h = app.handle();
+            let taken: Vec<&str> = [(summon_key, "Ctrl+Alt+Space"), (stop_key, "Ctrl+Alt+X"), (listen_key, "Ctrl+Alt+M")]
+                .into_iter().filter(|(k, _)| h.global_shortcut().register(*k).is_err()).map(|(_, n)| n).collect();
+            if !taken.is_empty() { log_problem(&format!("These keys are used by another app, so MeeAi cannot use them: {}", taken.join(", "))); }
             let open = MenuItem::with_id(h, "open", "Open MeeAi", true, None::<&str>)?;
             let talk = MenuItem::with_id(h, "talk", "Ask something (tap Ctrl+Alt+Space, hold to talk)", true, None::<&str>)?;
             let listen = MenuItem::with_id(h, "listen", "Listen on or off (Ctrl+Alt+M)", true, None::<&str>)?;
@@ -342,7 +360,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("failed to build MeeAi")
+        .unwrap_or_else(|e| { log_problem(&format!("MeeAi could not start: {e}")); std::process::exit(1) })
         .run(|app, ev| {
             if let tauri::RunEvent::Exit = ev { engines::stop_all(&app.state::<Engines>()); }
         });

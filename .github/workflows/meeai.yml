@@ -123,6 +123,28 @@ jobs:
           $r.log | ForEach-Object { "$($_.level): $($_.text)" }
           $checked = @($r.log | Where-Object level -eq 'verified').Count
           if ($r.state -ne 'done' -or $checked -lt 2) { throw "self-test ended $($r.state) with $checked checked steps" }
+      # The real install path: run the installer silently, then start the installed app the way a person would.
+      - name: Install and start the installed app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          $i = Start-Process $setup.FullName -ArgumentList '/S' -PassThru
+          if (-not $i.WaitForExit(300000)) { throw 'the installer did not finish in 5 minutes' }
+          Start-Sleep 5
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\MeeAi", "$env:ProgramFiles\MeeAi" -Filter meeai.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'meeai.exe was not installed' }
+          "installed at $($exe.FullName)"
+          # The installer started the one-time model download as the user; stop it, CI checks the models elsewhere.
+          Get-Process meeai -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          $env:MEEAI_SELFTEST = 'open notepad'
+          $env:MEEAI_SELFTEST_OUT = "$env:RUNNER_TEMP\installed.json"
+          $p = Start-Process $exe.FullName -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'the installed MeeAi did not start and finish a task in 120 s' }
+          Stop-Process -Name notepad -ErrorAction SilentlyContinue
+          $r = Get-Content $env:MEEAI_SELFTEST_OUT -Raw | ConvertFrom-Json
+          if ($r.state -ne 'done') { throw "the installed MeeAi ended $($r.state)" }
+          if (Test-Path "$env:LOCALAPPDATA\MeeAi\problems.log") { Get-Content "$env:LOCALAPPDATA\MeeAi\problems.log" }
       - name: Give the installer a stable name
         shell: pwsh
         run: |
