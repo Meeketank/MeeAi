@@ -11,6 +11,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { effectiveTrust, settings, update } from './store'
 
 export type Mode = 'do' | 'preview' | 'teach'
+const DICTATE_ON = /^(?:start|begin|turn on)\s+(?:dictation|dictating|typing what i say)$|^dictation mode$|^(?:likhna|bolkar likhna)\s+shuru\s+karo$|^लिखना शुरू करो$/i
+const DICTATE_OFF = /^(?:stop|end|turn off)\s+(?:dictation|dictating)$|^(?:likhna|dictation)\s+band\s+karo$|^लिखना बंद करो$/i
 export interface Ask { id: number; question: string }
 export interface Lesson { step: string; n: number; total: number }
 export interface Choice { question: string; options: string[] }
@@ -30,6 +32,7 @@ export const view = {
   metrics: [] as StepMetric[],
   heard: '',
   holding: false,
+  dictating: false,
   listening: false,
   level: 0,
   voiceError: '',
@@ -140,6 +143,8 @@ export function nextLesson(ok: boolean) {
 export async function run(text: string, mode: Mode = 'do', playbookId?: string) {
   const t = text.trim()
   if (!t) return
+  if (DICTATE_ON.test(t)) { view.dictating = true; caption('Dictation on. Everything you say is typed. Say "stop dictation" to end.', 'me'); publish(); return }
+  if (DICTATE_OFF.test(t)) { view.dictating = false; caption('Dictation off.', 'me'); publish(); return }
   if (busy()) { await session!.say(t); return }
   const pb = findByName(settings().playbooks, t)
   const sentence = pb ? pb.text : t
@@ -195,10 +200,12 @@ export async function setListening(on: boolean) {
       if (!final) {
         if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
         // Start on the finished parts of the sentence while the person is still talking.
-        if (settings().actWhileSpeaking) for (const clause of committer.push(text)) void run(clause)
+        if (settings().actWhileSpeaking && !view.dictating) for (const clause of committer.push(text)) void run(clause)
         changed()
         return
       }
+      // Dictation: speech becomes text in the focused field, still through the safety checks.
+      if (view.dictating && !DICTATE_OFF.test(text.trim())) { committer.final(''); void run(`type "${text.replace(/["“”]/g, "'")} "`); changed(); return }
       const rest = settings().actWhileSpeaking ? committer.final(text) : text
       if (rest) void run(rest)
       changed()

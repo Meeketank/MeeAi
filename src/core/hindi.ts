@@ -38,7 +38,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(?:undo|अनडू|wapas\s+karo|वापस\s+करो)$/i, () => 'undo'],
   [v('save\\s+karo|save\\s+kar|सेव\\s+करो|सेव\\s+कर'), (m) => `${m[1]} save`],
   [/^(?:save|सेव)\s+(?:karo|kar\s+do|करो|कर\s+दो)$/i, () => 'save'],
-  [v('(?:wapas\\s+)?(?:jao|chalo|जाओ|चलो)|पर\\s+जाओ|par\\s+jao|pe\\s+jao'), (m) => `switch to ${m[1].replace(new RegExp(`\\s+${ON}$`, 'i'), '').replace(/\s+(?:wapas|वापस)$/i, '')}`],
+  [v('(?:wapas\\s+)?(?:jao|chalo|जाओ|चलो)|पर\\s+जाओ|par\\s+jao|pe\\s+jao'), (m) => /^[a-z]{1,3}\d{1,7}(?:\s+(?:pe|par|पर|पे))?$/i.test(m[1].trim()) ? `go to ${m[1].trim().split(/\s+/)[0]}` : `switch to ${m[1].replace(new RegExp(`\\s+${ON}$`, 'i'), '').replace(/\s+(?:wapas|वापस)$/i, '')}`],
   [v('band\\s+karo|band\\s+kar|बंद\\s+करो|बंद\\s+कर'), (m) => `close ${m[1]}`],
   [v('bada\\s+karo|बड़ा\\s+करो'), () => 'maximize window'],
   [v('chhota\\s+karo|छोटा\\s+करो'), () => 'minimize window'],

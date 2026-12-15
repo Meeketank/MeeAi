@@ -1,5 +1,6 @@
 import type { Action } from './types'
 import { fromHindi, HINDI_STOP } from './hindi'
+import { officeClause } from './office'
 
 export interface Parsed {
   actions: Action[]
@@ -43,6 +44,8 @@ function combo(s: string): string {
 function clause(c: string): Action[] | null {
   const s = c.trim().replace(/[.!]+$/, '')
   let m: RegExpMatchArray | null
+  const office = officeClause(s)
+  if (office) return office
   const k = EVERYDAY[s.toLowerCase().replace(/\s+(it|this|that|the file|the window|everything)$/, '')]
   if (k) return [{ kind: 'key', combo: k }]
   if ((m = s.match(/^close\s+(?:the\s+)?(.+?)(?:\s+window)?$/i)) && !/^(it|this|that|window)$/i.test(m[1])) return [{ kind: 'switch', app: cleanApp(m[1]) }, { kind: 'key', combo: 'Alt+F4' }]
@@ -77,6 +80,13 @@ function tidy(s: string): string {
 /** Splits quoted text away first so "type 'a, then b'" stays whole. */
 export function parse(input: string): Parsed {
   input = fromHindi(input)
+  // A table or a list of slide points uses ; between rows, so everything after its keyword stays one clause.
+  const block = input.match(/^(.*?)(?:,?\s+(?:then|and then)\s+|^)((?:enter|make|create|type)\s+(?:a\s+)?table\s*:?.+|(?:add|write)\s+(?:slide\s+)?(?:text|points?|bullets?)\s+.+)$/is)
+  if (block) {
+    const head = block[1].trim() ? parse(block[1]) : { actions: [], unknown: [] }
+    const tail = officeClause(block[2])
+    return tail ? { actions: [...head.actions, ...tail], unknown: head.unknown } : { actions: head.actions, unknown: [...head.unknown, block[2]] }
+  }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
   const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go|copy|paste|close|drag)\b))/i).filter((p) => p.trim())

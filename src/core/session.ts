@@ -418,6 +418,11 @@ export class Session {
 export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: ReturnType<typeof diff>, clicked?: Control): { ok: boolean | null; evidence: string } {
   switch (a.kind) {
     case 'open': {
+      if (/^https?:/i.test(a.app)) {
+        const browser = /msedge|chrome|firefox|brave|opera/.test(after.process.toLowerCase())
+        if (browser && (d.titleChanged || d.processChanged)) return { ok: true, evidence: `the browser shows "${after.windowTitle}".` }
+        return browser ? { ok: null, evidence: 'the browser is in front but its title did not change yet.' } : { ok: false, evidence: 'no browser came to the front' }
+      }
       const app = a.app.toLowerCase().replace(/:$/, '')
       if (after.process.toLowerCase().includes(app) || after.windowTitle.toLowerCase().includes(app)) return { ok: true, evidence: `"${after.windowTitle || after.process}" is in front.` }
       if (d.processChanged || d.titleChanged) return { ok: null, evidence: `a new window is in front ("${after.windowTitle}"), but its name does not match ${a.app}.` }

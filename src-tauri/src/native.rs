@@ -90,6 +90,8 @@ pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
     }
     match main {
         Some(m) => Ok((mods, m)),
+        // A lone Alt (or Ctrl, Shift, Win) is a real key press: Alt alone shows Office ribbon key tips.
+        None if mods.len() == 1 => Ok((vec![], mods[0])),
         None => Err("That shortcut has no key.".into()),
     }
 }
@@ -397,7 +399,8 @@ mod tests {
         assert_eq!(parse_combo("Ctrl+Shift+S").unwrap(), (vec![0x11, 0x10], b'S' as u16));
         assert_eq!(parse_combo("F5").unwrap(), (vec![], 0x74));
         assert_eq!(parse_combo("Alt+Tab").unwrap().1, 0x09);
-        assert!(parse_combo("Ctrl+").is_err());
+        assert_eq!(parse_combo("Alt").unwrap(), (vec![], 0x12));
+        assert!(parse_combo("Ctrl+Alt").is_err());
         assert!(parse_combo("A+B").is_err());
         assert!(parse_combo("Ctrl+Banana").is_err());
     }
