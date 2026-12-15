@@ -101,3 +101,16 @@ it('questions and searches go to the web', () => {
   expect(parse('search for budget in this page').actions[0]).toEqual({ kind: 'key', combo: 'Ctrl+F' })
   expect(parse('search usb hubs on croma').actions[0]).toMatchObject({ kind: 'open' })
 })
+
+it('a pause starts the whole command said so far, never a half one', () => {
+  const c = new ClauseCommitter()
+  c.push('open notepad')
+  expect(c.settle()).toEqual(['open notepad'])
+  expect(c.push('open notepad and type hello')).toEqual([])
+  expect(c.final('open notepad and type hello')).toBe('type hello')
+  const d = new ClauseCommitter()
+  d.push('draft a mail to')
+  expect(d.settle()).toEqual([])
+  d.push('open chrome')
+  expect(d.settle()).toEqual([])
+})

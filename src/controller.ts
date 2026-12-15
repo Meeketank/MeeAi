@@ -214,6 +214,7 @@ let voice: VoiceListener | null = null
 let engine: 'whisper' | 'windows' | null = null
 const committer = new ClauseCommitter()
 let lastWords = 0
+let settleTimer = 0
 
 /** Speaks, and remembers it so the microphone does not take MeeAi's own voice as a command. */
 let spoken = { text: '', at: 0 }
@@ -231,7 +232,12 @@ function heard(text: string, final: boolean) {
   if (!final) {
     if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
     // Start on the finished parts of the sentence while the person is still talking.
-    if (settings().actWhileSpeaking && !view.dictating) for (const clause of committer.push(text)) void run(clause)
+    if (settings().actWhileSpeaking && !view.dictating) {
+      for (const clause of committer.push(text)) void run(clause)
+      // A short pause with the words unchanged: start on the part said so far if it is a whole command.
+      clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => { for (const clause of committer.settle()) void run(clause) }, 700)
+    }
     changed()
     return
   }
@@ -244,6 +250,7 @@ function heard(text: string, final: boolean) {
     changed()
     return
   }
+  clearTimeout(settleTimer)
   const rest = settings().actWhileSpeaking ? committer.final(text) : text
   if (rest) void run(rest)
   changed()
