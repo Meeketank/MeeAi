@@ -5,14 +5,15 @@ import { localPlanner } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord } from './core/parser'
 import { VoiceListener, speak } from './core/voice'
+import { dictationCommand } from './core/dictation'
 import type { LogEntry, SessionState } from './core/types'
 import { bridge, bus, cmd, inTauri } from './native'
 import { invoke } from '@tauri-apps/api/core'
 import { effectiveTrust, settings, update } from './store'
 
 export type Mode = 'do' | 'preview' | 'teach'
-const DICTATE_ON = /^(?:start|begin|turn on)\s+(?:dictation|dictating|typing what i say)$|^dictation mode$|^(?:likhna|bolkar likhna)\s+shuru\s+karo$|^लिखना शुरू करो$/i
-const DICTATE_OFF = /^(?:stop|end|turn off)\s+(?:dictation|dictating)$|^(?:likhna|dictation)\s+band\s+karo$|^लिखना बंद करो$/i
+const DICTATE_ON = /^(?:start|begin|turn on)\s+(?:dictation|dictating|typing|writing|typing what i say)$|^dictation mode$|^type what i say$|^(?:likhna|bolkar likhna)\s+shuru\s+karo$|^लिखना शुरू करो$/i
+const DICTATE_OFF = /^(?:stop|end|turn off)\s+(?:dictation|dictating|typing|writing)$|^(?:likhna|dictation)\s+band\s+karo$|^लिखना बंद करो$/i
 export interface Ask { id: number; question: string }
 export interface Lesson { step: string; n: number; total: number }
 export interface Choice { question: string; options: string[] }
@@ -37,6 +38,9 @@ export const view = {
   level: 0,
   voiceError: '',
   lastReceipt: '',
+  /** A newer build on GitHub, offered on Home. updating: the installer is downloading. */
+  update: null as { latest: number; url: string; sha_url: string } | null,
+  updating: '',
 }
 
 let session: Session | null = null
@@ -53,13 +57,15 @@ function publish() {
 }
 
 // The aura and captions: colour by what MeeAi is doing, only shown while it is listening or working.
-let auraMode = 'off'
+let auraMode = 'off:true'
 function syncAura() {
   const busyNow = ['running', 'waiting', 'paused'].includes(view.state)
-  const mode = !settings().aura ? 'off' : view.state === 'waiting' ? 'asking' : busyNow ? 'acting' : view.holding || view.listening ? 'listening' : 'off'
-  if (mode === auraMode || !inTauri()) { auraMode = mode; return }
-  auraMode = mode
-  void invoke('aura', { on: mode !== 'off', mode })
+  // The top pill shows whenever MeeAi is on; the edge glow only when the Aura setting is on.
+  const mode = view.state === 'waiting' ? 'asking' : busyNow ? 'acting' : view.holding || view.listening ? (view.dictating ? 'dictating' : 'listening') : 'off'
+  const key = `${mode}:${settings().aura}`
+  if (key === auraMode || !inTauri()) { auraMode = key; return }
+  auraMode = key
+  void invoke('aura', { on: mode !== 'off', mode, edge: settings().aura })
 }
 function caption(text: string, kind: 'you' | 'me') {
   if (settings().aura && settings().captions) void bus.emit('caption', { text, kind })
@@ -144,6 +150,9 @@ export function nextLesson(ok: boolean) {
 export async function run(text: string, mode: Mode = 'do', playbookId?: string) {
   const t = text.trim()
   if (!t) return
+  const typing = t.match(/^(?:start|begin)\s+(?:typing|writing)\s+(.+)$/i)
+  if (typing && !busy()) { view.dictating = true; publish(); return run(`type "${typing[1].replace(/["“”]/g, "'")} "`) }
+  if (typing) { view.dictating = true; publish(); await session!.say(`type "${typing[1].replace(/["“”]/g, "'")} "`); return }
   if (DICTATE_ON.test(t)) { view.dictating = true; caption('Dictation on. Everything you say is typed. Say "stop dictation" to end.', 'me'); publish(); return }
   if (DICTATE_OFF.test(t)) { view.dictating = false; caption('Dictation off.', 'me'); publish(); return }
   if (busy()) { await session!.say(t); return }
@@ -186,38 +195,78 @@ export const resume = () => { session?.resume(); publish() }
 export function forget() { view.log = []; view.task = ''; view.lastReceipt = ''; changed() }
 
 let voice: VoiceListener | null = null
+let engine: 'whisper' | 'windows' | null = null
 const committer = new ClauseCommitter()
+let lastWords = 0
+
+/** One place for what was heard, whichever engine heard it. */
+function heard(text: string, final: boolean) {
+  view.heard = text
+  caption(text, 'you')
+  if (!final) {
+    if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
+    // Start on the finished parts of the sentence while the person is still talking.
+    if (settings().actWhileSpeaking && !view.dictating) for (const clause of committer.push(text)) void run(clause)
+    changed()
+    return
+  }
+  // Dictation: speech becomes text in the focused field, except a few editing phrases ("bold these words").
+  if (view.dictating && !DICTATE_OFF.test(text.trim())) {
+    committer.final('')
+    const edit = dictationCommand(text, lastWords)
+    if (edit) void run(edit)
+    else { lastWords = text.trim().split(/\s+/).length; void run(`type "${text.trim().replace(/["“”]/g, "'")} "`) }
+    changed()
+    return
+  }
+  const rest = settings().actWhileSpeaking ? committer.final(text) : text
+  if (rest) void run(rest)
+  changed()
+}
+
+/** Local whisper when its server answers, otherwise the speech built into Windows (person's choice, 2026-12-15). */
+async function whisperUp(): Promise<boolean> {
+  if (settings().speechEngine === 'windows') return false
+  if (settings().speechEngine === 'whisper') return true
+  try { await fetch(settings().sttUrl, { signal: AbortSignal.timeout(600) }); return true } catch { return false }
+}
+const WIN_LANG = { auto: 'auto', en: 'en-IN', hi: 'hi-IN' } as const
+
 export async function setListening(on: boolean) {
   view.voiceError = ''
-  if (!on) { voice?.stop(); view.listening = false; view.holding = false; view.level = 0; publish(); return }
+  if (!on) {
+    voice?.stop(); voice = null
+    if (engine === 'windows') await invoke('speech_stop').catch(() => {})
+    engine = null
+    view.listening = false; view.holding = false; view.level = 0; syncAura(); publish(); return
+  }
+  if (view.listening) return
+  if (inTauri() && !(await whisperUp())) {
+    engine = 'windows'
+    view.listening = true; syncAura(); publish()
+    try { await invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }) } catch (e) {
+      engine = null; view.listening = false; view.voiceError = String(e); syncAura(); publish()
+    }
+    return
+  }
+  engine = 'whisper'
   voice = new VoiceListener({
     sttUrl: () => settings().sttUrl,
     language: () => settings().speechLang,
     onLevel: level,
     onError: (m) => { view.voiceError = m; view.listening = false; changed() },
-    onText: (text, final) => {
-      view.heard = text
-      caption(text, 'you')
-      if (!final) {
-        if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
-        // Start on the finished parts of the sentence while the person is still talking.
-        if (settings().actWhileSpeaking && !view.dictating) for (const clause of committer.push(text)) void run(clause)
-        changed()
-        return
-      }
-      // Dictation: speech becomes text in the focused field, still through the safety checks.
-      if (view.dictating && !DICTATE_OFF.test(text.trim())) { committer.final(''); void run(`type "${text.replace(/["“”]/g, "'")} "`); changed(); return }
-      const rest = settings().actWhileSpeaking ? committer.final(text) : text
-      if (rest) void run(rest)
-      changed()
-    },
+    onText: heard,
   })
   await voice.start()
   view.listening = !!voice.active
   publish()
 }
 
-/** Push to talk from the hotkey, the quick bar or the mic button: listen only while held. */
+void bus.on<{ text: string; final: boolean }>('meeai://speech', (p) => heard(p.text, p.final))
+// Windows ends a session after long silence or a network drop; keep listening until the person stops it.
+void bus.on('meeai://speech-end', () => { if (engine === 'windows' && view.listening) void invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }).catch((e) => { view.voiceError = String(e); void setListening(false) }) })
+
+/** Push to talk from the quick bar or the mic button: listen only while held. */
 let holdStartedMic = false
 export async function holdStart() {
   if (!view.listening) { holdStartedMic = true; await setListening(true) }
@@ -231,9 +280,26 @@ export async function holdEnd() {
   if (!view.holding) return
   view.holding = false
   voice?.hold(false)
-  if (holdStartedMic) { holdStartedMic = false; voice?.stop(); view.listening = false }
+  if (holdStartedMic) { holdStartedMic = false; await setListening(false) }
   publish()
 }
+
+/** Checks GitHub for a newer build. Quiet on failure: being offline must not nag. */
+export async function checkUpdate(manual = false) {
+  if (!inTauri()) return
+  try {
+    view.update = await invoke<typeof view.update>('update_check')
+    if (manual && !view.update) view.updating = 'You have the newest version.'
+  } catch (e) { if (manual) view.updating = String(e) }
+  changed()
+}
+export async function installUpdate() {
+  if (!view.update) return
+  view.updating = 'Downloading the update. MeeAi will close and the installer will open.'
+  changed()
+  try { await invoke('update_install', { url: view.update.url, shaUrl: view.update.sha_url }) } catch (e) { view.updating = String(e); changed() }
+}
+if (inTauri()) setTimeout(() => void checkUpdate(), 4000)
 
 // Hotkeys and the quick bar talk to this window through events.
 void bus.on<{ down: boolean }>('meeai://ptt', (p) => void (p.down ? holdStart() : holdEnd()))

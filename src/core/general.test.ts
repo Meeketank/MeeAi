@@ -29,3 +29,12 @@ describe('typing into a named field', () => {
     expect(parse('enter Ravi in the Name field').actions[0]).toEqual({ kind: 'click', target: { name: 'Name', role: 'edit' } })
   })
 })
+
+describe('what was said on a real PC', () => {
+  it('open microsoft word, new blank document', () => {
+    expect(parse('open microsoft word').actions).toEqual([{ kind: 'open', app: 'winword' }])
+    expect(parse('open MS Excel').actions).toEqual([{ kind: 'open', app: 'excel' }])
+    expect(parse('go to new blank document').actions).toEqual([{ kind: 'key', combo: 'Ctrl+N' }])
+    expect(parse('new blank document').actions).toEqual([{ kind: 'key', combo: 'Ctrl+N' }])
+  })
+})

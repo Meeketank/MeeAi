@@ -5,7 +5,9 @@ export interface AppEntry { name: string; target: string; from: string }
 
 /** The names a person may have said for an app: "word" for winword, "vs code" for code. */
 export function spokenNames(app: string): string[] {
-  return [...new Set([app, ...Object.entries(APP_ALIASES).filter(([, v]) => v === app).map(([k]) => k)])]
+  // "microsoft word", "ms excel", "google chrome": the maker's name is optional.
+  const bare = app.replace(/^(?:microsoft|ms|google|adobe|mozilla)\s+(?:office\s+)?/i, '')
+  return [...new Set([app, bare, ...Object.entries(APP_ALIASES).filter(([key, v]) => v === app || v === bare || key === bare).map(([key]) => key)])]
 }
 
 /** Best installed app for what was said. Ambiguous when two different apps fit about equally well. */

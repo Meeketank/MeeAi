@@ -5,25 +5,33 @@ import { MockBridge } from './core/mock'
 
 export const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
+/** A native call that never answers would leave a task on "Working" forever; this turns it into an error that names the call. */
+function call<T>(name: string, args?: Record<string, unknown>, ms = 15000): Promise<T> {
+  return Promise.race([
+    invoke<T>(name, args),
+    new Promise<T>((_, no) => setTimeout(() => no(new Error(`Windows did not answer "${name}" within ${ms / 1000} seconds.`)), ms)),
+  ])
+}
+
 class TauriBridge implements Bridge {
-  screen() { return invoke<ScreenInfo>('screen_info') }
-  ocr() { return invoke<Control[]>('ocr_screen') }
-  openApp(app: string) { return invoke<void>('open_app', { app }) }
-  apps(refresh = false) { return invoke<{ name: string; target: string; from: string }[]>('list_apps', { refresh }) }
-  launch(target: string) { return invoke<void>('launch_app', { target }) }
-  quietMs() { return invoke<number | null>('ui_quiet_ms') }
-  click(x: number, y: number, button: Button, double: boolean) { return invoke<void>('click', { x, y, button, double }) }
-  drag(x1: number, y1: number, x2: number, y2: number) { return invoke<void>('drag', { x1, y1, x2, y2 }) }
-  typeText(text: string) { return invoke<void>('type_text', { text }) }
-  press(combo: string) { return invoke<void>('press', { combo }) }
-  scroll(dy: number) { return invoke<void>('scroll', { dy }) }
-  userTookOver() { return invoke<boolean>('user_took_over') }
-  markOwnInput() { return invoke<void>('mark_own_input') }
-  annotate(x: number, y: number, label: string) { return invoke<void>('annotate', { x, y, label }) }
-  clearAnnotations() { return invoke<void>('clear_annotations') }
-  marks(marks: Mark[]) { return invoke<void>('annotate_marks', { marks }) }
-  windows() { return invoke<WindowInfo[]>('list_windows') }
-  focus(query: string) { return invoke<string>('focus_window', { query }) }
+  screen() { return call<ScreenInfo>('screen_info') }
+  ocr() { return call<Control[]>('ocr_screen') }
+  openApp(app: string) { return call<void>('open_app', { app }) }
+  apps(refresh = false) { return call<{ name: string; target: string; from: string }[]>('list_apps', { refresh }, 45000) }
+  launch(target: string) { return call<void>('launch_app', { target }) }
+  quietMs() { return call<number | null>('ui_quiet_ms') }
+  click(x: number, y: number, button: Button, double: boolean) { return call<void>('click', { x, y, button, double }) }
+  drag(x1: number, y1: number, x2: number, y2: number) { return call<void>('drag', { x1, y1, x2, y2 }) }
+  typeText(text: string) { return call<void>('type_text', { text }) }
+  press(combo: string) { return call<void>('press', { combo }) }
+  scroll(dy: number) { return call<void>('scroll', { dy }) }
+  userTookOver() { return call<boolean>('user_took_over') }
+  markOwnInput() { return call<void>('mark_own_input') }
+  annotate(x: number, y: number, label: string) { return call<void>('annotate', { x, y, label }) }
+  clearAnnotations() { return call<void>('clear_annotations') }
+  marks(marks: Mark[]) { return call<void>('annotate_marks', { marks }) }
+  windows() { return call<WindowInfo[]>('list_windows') }
+  focus(query: string) { return call<string>('focus_window', { query }) }
 }
 
 /** In a normal browser (design preview) there is no PC to control, so a pretend one is used. */

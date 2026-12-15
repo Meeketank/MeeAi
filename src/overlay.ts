@@ -52,14 +52,21 @@ bus.on<Note[]>('marks', async (marks) => {
 
 bus.on('clear', () => layer.replaceChildren())
 
-bus.on<{ on: boolean; mode: string }>('aura', ({ on, mode }) => {
-  aura.className = on ? `aura on ${mode}` : 'aura'
+const pill = document.getElementById('pill')!
+const pillText = document.getElementById('pilltext')!
+const PILL: Record<string, string> = { listening: 'Listening', dictating: 'Typing what you say', acting: 'Working', asking: 'Needs you' }
+bus.on<{ on: boolean; mode: string; edge?: boolean }>('aura', ({ on, mode, edge }) => {
+  aura.className = on && edge !== false ? `aura on ${mode}` : 'aura'
+  // shortcut: centred on the overlay, which spans every monitor; with two side by side it sits between them.
+  pill.className = on ? `pill on ${mode}` : 'pill'
+  if (on) pillText.textContent = PILL[mode] ?? ''
   if (!on) caption.classList.remove('on')
 })
 
 // Voice level drives the thickness and brightness of the glow, so it breathes with your voice.
 bus.on<{ level: number }>('aura-level', ({ level }) => {
   aura.style.setProperty('--lvl', String(Math.min(1, level)))
+  pill.style.setProperty('--lvl', String(Math.min(1, level)))
 })
 
 let hideCaption = 0

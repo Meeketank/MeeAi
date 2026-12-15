@@ -1,5 +1,5 @@
 import { h, icon } from './dom'
-import { view, stop, pause, resume, answer, nextLesson, pick } from '../controller'
+import { view, stop, pause, resume, answer, nextLesson, pick, installUpdate } from '../controller'
 import { settings, update } from '../store'
 import { suggestPlaybook } from '../core/skills'
 import { addPlaybook } from '../core/playbooks'
@@ -14,6 +14,10 @@ export function homeView(): HTMLElement {
   const repeat = !busy() ? suggestPlaybook(s.history, s.playbooks) : null
   const active = busy() || view.log.length > 0
   return h('section', { class: `home ${active ? 'active' : ''}` },
+    view.update ? h('div', { class: 'updatebar' },
+      h('span', { class: 'porb' }), h('span', {}, view.updating || `${t('A new version of MeeAi is ready')} (build ${view.update.latest}).`),
+      view.updating ? null : h('button', { class: 'btn primary small', onclick: () => void installUpdate() }, t('Update now')),
+      view.updating ? null : h('button', { class: 'btn small', onclick: () => { view.update = null; document.getElementById('page')?.replaceChildren(homeView()) } }, t('Later'))) : null,
     h('div', { class: 'hero' },
       orb(),
       active

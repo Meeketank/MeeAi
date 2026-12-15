@@ -4,11 +4,16 @@ import { BRAND } from '../core/brand'
 import { inTauri } from '../native'
 import { settings, update } from '../store'
 import { t } from '../i18n'
+import { invoke } from '@tauri-apps/api/core'
+import { checkUpdate, view } from '../controller'
+import { go } from '../nav'
 import { safetyView } from './safety'
 import { enginesView } from './engines'
 import { activityView } from './activity'
 
 let autostart = false
+let build = 0
+if (inTauri()) void invoke<number>('app_build').then((b) => { build = b })
 if (inTauri()) void isEnabled().then((v) => { autostart = v })
 
 type Tab = 'general' | 'safety' | 'engines' | 'activity'
@@ -46,6 +51,7 @@ function general(): HTMLElement {
     h('div', { class: 'card' }, h('h3', {}, t('Language')),
       h('div', { class: 'fields' },
         h('label', { class: 'field' }, t('Interface language'), sel([['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.uiLang, (v) => { update({ uiLang: v as 'en' | 'hi' }); location.reload() })),
+        h('label', { class: 'field' }, t('Voice engine'), sel([['auto', t('Local whisper if running, else Windows speech')], ['windows', t('Windows speech (sent to Microsoft)')], ['whisper', t('Local whisper only (private)')]], s.speechEngine, (v) => update({ speechEngine: v as 'auto' | 'windows' | 'whisper' }))),
         h('label', { class: 'field' }, t('Speech language'), sel([['auto', 'Auto: English and Hindi'], ['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.speechLang, (v) => update({ speechLang: v as 'auto' | 'en' | 'hi' })))),
       h('p', { class: 'muted' }, 'Commands work in English, Hindi and Hinglish, typed or spoken: "notepad kholo phir namaste likho", "सेव पर क्लिक करो". For Hindi speech use a multilingual whisper model (ggml-small.bin, not .en). Spoken Hindi replies need the Hindi voice from Windows Settings, Time and language, Speech.')),
     h('div', { class: 'card' }, h('h3', {}, 'Speed'),
@@ -63,8 +69,9 @@ function general(): HTMLElement {
       h('p', { class: 'muted' }, 'Tap Ctrl+Alt+Space for the quick bar. Hold it to talk, release to send. Ctrl+Alt+M turns listening on or off.'),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),
     h('div', { class: 'card' }, h('h3', {}, 'About'),
-      h('p', {}, `${BRAND.name} 0.1.0. Alternative name idea: ${BRAND.altName}.`),
-      h('p', { class: 'muted' }, 'Works offline. No account, no analytics, no updates fetched behind your back.'),
+      h('p', {}, `${BRAND.name} 0.1.0${build ? `, build ${build}` : ''}. Alternative name idea: ${BRAND.altName}.`),
+      h('p', { class: 'muted' }, t('No account, no analytics. On start it asks GitHub whether a newer build exists and offers it; nothing installs without your click.')),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { void checkUpdate(true).then(() => { if (view.update) go('home') }) } }, t('Check for updates')), view.updating ? h('span', { class: 'muted' }, view.updating) : null),
       h('button', { class: 'btn', onclick: () => { update({ onboarded: false }) ; location.reload() } }, 'Show the welcome tour again')),
   )
 }

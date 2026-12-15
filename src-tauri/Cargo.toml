@@ -29,6 +29,7 @@ features = [
   "Foundation",
   "Graphics_Imaging",
   "Media_Ocr",
+  "Media_SpeechRecognition",
   "Storage_Streams",
   "Globalization",
   "Win32_System_Threading",

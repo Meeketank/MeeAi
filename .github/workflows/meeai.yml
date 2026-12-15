@@ -30,8 +30,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # Includes a smoke test of the real Windows paths (screen read, app list, launch) with time limits.
+      - run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture --test-threads=1
       - run: npx tauri build
+        env:
+          # The app compares this with newer releases to offer updates.
+          MEEAI_BUILD: ${{ github.run_number }}
       - name: Give the installer a stable name
         shell: pwsh
         run: |

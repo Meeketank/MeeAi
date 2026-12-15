@@ -20,7 +20,7 @@ export const APP_ALIASES: Record<string, string> = {
 /** Everyday phrases that are really a shortcut. */
 const EVERYDAY: Record<string, string> = {
   copy: 'Ctrl+C', paste: 'Ctrl+V', cut: 'Ctrl+X', undo: 'Ctrl+Z', redo: 'Ctrl+Y', 'select all': 'Ctrl+A', save: 'Ctrl+S',
-  'save as': 'Ctrl+Shift+S', 'new tab': 'Ctrl+T', 'close tab': 'Ctrl+W', 'new file': 'Ctrl+N', 'new window': 'Ctrl+N',
+  'save as': 'Ctrl+Shift+S', 'blank document': 'Ctrl+N', 'new blank document': 'Ctrl+N', 'open a blank document': 'Ctrl+N', 'open blank document': 'Ctrl+N', 'go to new blank document': 'Ctrl+N', 'new blank page': 'Ctrl+N', 'blank workbook': 'Ctrl+N', 'new blank workbook': 'Ctrl+N', 'blank presentation': 'Ctrl+N', 'new blank presentation': 'Ctrl+N', 'create a new document': 'Ctrl+N', 'new tab': 'Ctrl+T', 'close tab': 'Ctrl+W', 'new file': 'Ctrl+N', 'new window': 'Ctrl+N',
   'new workbook': 'Ctrl+N', 'new document': 'Ctrl+N', find: 'Ctrl+F', print: 'Ctrl+P', refresh: 'F5', reload: 'F5',
   'go back': 'Alt+Left', 'go forward': 'Alt+Right', 'maximize window': 'Win+Up', 'maximise window': 'Win+Up', maximize: 'Win+Up',
   'minimize window': 'Win+Down', 'minimise window': 'Win+Down', minimize: 'Win+Down', 'show desktop': 'Win+D',
@@ -34,6 +34,8 @@ const KEYWORDS: Record<string, string> = {
 
 function cleanApp(s: string): string {
   const key = s.trim().toLowerCase().replace(/^(the|my)\s+/, '').replace(/\s+(app|application|program)$/, '')
+  const bare = key.replace(/^(?:microsoft|ms)\s+(?:office\s+)?/, '')
+  if (APP_ALIASES[bare]) return APP_ALIASES[bare]
   return APP_ALIASES[key] ?? key
 }
 

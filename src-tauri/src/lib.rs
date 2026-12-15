@@ -1,4 +1,8 @@
 mod apps;
+mod speech;
+mod update;
+#[cfg(all(test, windows))]
+mod smoke;
 mod engines;
 mod native;
 
@@ -10,7 +14,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 
 fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = Result<T, String>> {
@@ -31,6 +35,18 @@ async fn focus_window(query: String) -> Result<String, String> { blocking(move |
 
 #[tauri::command]
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
+#[tauri::command]
+fn app_build() -> u32 { update::this_build() }
+#[tauri::command]
+async fn update_check() -> Result<Option<update::Update>, String> { blocking(update::check).await? }
+/// Downloads and checks the installer, starts it, and closes MeeAi so the installer can replace it.
+#[tauri::command]
+async fn update_install(app: AppHandle, url: String, sha_url: String) -> Result<(), String> {
+    let path = blocking(move || update::download(&url, &sha_url)).await??;
+    std::process::Command::new(&path).spawn().map_err(|e| format!("Could not start the installer: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
 #[tauri::command]
 fn ui_quiet_ms() -> Option<u64> { native::ui_quiet_ms() }
 #[tauri::command]
@@ -77,12 +93,10 @@ fn fit_overlay(w: &WebviewWindow) {
 
 static AURA: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
-static TALKING: AtomicBool = AtomicBool::new(false);
-static PRESS_ID: AtomicU64 = AtomicU64::new(0);
 
 /// The glowing screen edge that shows MeeAi is listening or working. Purely visual, ignores the mouse.
 #[tauri::command]
-fn aura(app: AppHandle, on: bool, mode: String) {
+fn aura(app: AppHandle, on: bool, mode: String, edge: Option<bool>) {
     AURA.store(on, Ordering::SeqCst);
     if let Some(w) = overlay(&app) {
         if on {
@@ -90,7 +104,7 @@ fn aura(app: AppHandle, on: bool, mode: String) {
             let _ = w.set_ignore_cursor_events(true);
             let _ = w.show();
         }
-        let _ = w.emit("aura", serde_json::json!({ "on": on, "mode": mode }));
+        let _ = w.emit("aura", serde_json::json!({ "on": on, "mode": mode, "edge": edge.unwrap_or(true) }));
     }
 }
 
@@ -209,26 +223,14 @@ pub fn run() {
                 .with_shortcuts([summon_key, stop_key, listen_key])
                 .expect("shortcuts")
                 .with_handler(move |app, sc, ev| {
-                    // Summon key: a tap opens the quick bar, holding it talks (push to talk) until release.
+                    // Summon key: press once to open the bar and start listening, press again to stop.
                     if *sc == summon_key {
                         if ev.state() == ShortcutState::Pressed {
                             if HELD.swap(true, Ordering::SeqCst) { return; } // key repeat
-                            let id = PRESS_ID.fetch_add(1, Ordering::SeqCst) + 1;
-                            let app = app.clone();
-                            std::thread::spawn(move || {
-                                std::thread::sleep(std::time::Duration::from_millis(320));
-                                if HELD.load(Ordering::SeqCst) && PRESS_ID.load(Ordering::SeqCst) == id {
-                                    TALKING.store(true, Ordering::SeqCst);
-                                    let _ = app.emit("meeai://ptt", serde_json::json!({ "down": true }));
-                                }
-                            });
+                            summon(app);
+                            let _ = app.emit("meeai://listen-toggle", ());
                         } else {
                             HELD.store(false, Ordering::SeqCst);
-                            if TALKING.swap(false, Ordering::SeqCst) {
-                                let _ = app.emit("meeai://ptt", serde_json::json!({ "down": false }));
-                            } else {
-                                summon(app);
-                            }
                         }
                         return;
                     }
@@ -241,7 +243,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
-            engine_start, engine_stop, engine_status, data_dir, write_text, read_text
+            app_build, update_check, update_install, speech::speech_start, speech::speech_stop, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(|app| {
             let h = app.handle();

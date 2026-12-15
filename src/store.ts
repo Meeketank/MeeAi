@@ -36,6 +36,8 @@ export interface Settings {
   captions: boolean
   /** Language passed to the speech engine. auto lets it detect English or Hindi. */
   speechLang: 'auto' | 'en' | 'hi'
+  /** auto: local whisper when it runs, else Windows speech. */
+  speechEngine: 'auto' | 'windows' | 'whisper'
 }
 
 export const DEFAULTS: Settings = {
@@ -62,6 +64,7 @@ export const DEFAULTS: Settings = {
   aura: true,
   captions: true,
   speechLang: 'auto',
+  speechEngine: 'auto',
 }
 
 const KEY = 'meeai.settings.v1'

@@ -2,7 +2,9 @@ import { settings } from './store'
 
 /** Hindi text for the interface, keyed by the English text so missing entries fall back to English. */
 const HI: Record<string, string> = {
-  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स', Routines: 'रूटीन', General: 'सामान्य', History: 'इतिहास', Hold: 'दबाकर रखें', 'anywhere to talk.': 'कहीं भी बोलने के लिए।', 'stops me.': 'मुझे रोकता है।',
+  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स', Routines: 'रूटीन', 'A new version of MeeAi is ready': 'MeeAi का नया वर्ज़न तैयार है', 'Update now': 'अभी अपडेट करो', Later: 'बाद में', 'Check for updates': 'अपडेट देखो', 'Voice engine': 'आवाज़ इंजन',
+  'Local whisper if running, else Windows speech': 'लोकल whisper चल रहा हो तो वही, नहीं तो Windows speech', 'Windows speech (sent to Microsoft)': 'Windows speech (Microsoft को भेजा जाता है)', 'Local whisper only (private)': 'सिर्फ़ लोकल whisper (निजी)',
+  'No account, no analytics. On start it asks GitHub whether a newer build exists and offers it; nothing installs without your click.': 'कोई अकाउंट नहीं, कोई ट्रैकिंग नहीं। शुरू होने पर GitHub से नया वर्ज़न पूछता है; आपके क्लिक के बिना कुछ इंस्टॉल नहीं होता।', General: 'सामान्य', History: 'इतिहास', Hold: 'दबाकर रखें', 'anywhere to talk.': 'कहीं भी बोलने के लिए।', 'stops me.': 'मुझे रोकता है।',
   'You do this often:': 'आप यह अक्सर करते हैं:', 'Save as routine': 'रूटीन बनाओ', 'New routine': 'नया रूटीन', 'Save routine': 'रूटीन सहेजो',
   'No routines yet. Save one here, or from Home when you repeat a task.': 'अभी कोई रूटीन नहीं। यहाँ बनाएँ, या कोई काम दोहराने पर होम से।',
   'Save a routine once, run it any time. Say "run monthly report". Every step still passes the safety guard.': 'एक बार रूटीन बनाएँ, कभी भी चलाएँ। बोलें "run monthly report"। हर कदम सुरक्षा जाँच से गुज़रता है।',
