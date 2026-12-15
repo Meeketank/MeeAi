@@ -54,6 +54,15 @@ pub fn safe_app_name(app: &str) -> Result<&str, String> {
     Ok(a)
 }
 
+/// Links MeeAi may open: web pages, mail drafts, Windows settings, file search, clock.
+/// Opened by the shell's URL handler, never through cmd, so their characters are not interpreted.
+pub fn safe_link(link: &str) -> Option<&str> {
+    let l = link.trim();
+    let scheme = l.split(':').next()?.to_ascii_lowercase();
+    let ok = ["http", "https", "mailto", "ms-settings", "search-ms", "ms-clock", "ms-screenclip", "ms-windows-store"].contains(&scheme.as_str());
+    (ok && l.len() <= 4000 && !l.contains(['\n', '\r', '\0'])).then_some(l)
+}
+
 /// Parses "Ctrl+Shift+S" into (modifier key codes, main key code).
 pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
     let mut mods = Vec::new();
@@ -80,6 +89,10 @@ pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
             "down" => 0x28,
             "plus" | "=" => 0xBB,
             "minus" | "-" => 0xBD,
+            "period" | "." => 0xBE,
+            "volumeup" => 0xAF, "volumedown" => 0xAE, "volumemute" => 0xAD,
+            "playpause" => 0xB3, "nexttrack" => 0xB0, "prevtrack" => 0xB1,
+            "printscreen" | "prtsc" => 0x2C, "insert" => 0x2D,
             p if p.len() == 1 && p.as_bytes()[0].is_ascii_alphanumeric() => p.to_uppercase().as_bytes()[0] as u16,
             p if p.starts_with('f') && p[1..].parse::<u16>().map(|n| (1..=12).contains(&n)).unwrap_or(false) => 0x6F + p[1..].parse::<u16>().unwrap(),
             other => return Err(format!("I do not know the key \"{other}\".")),
@@ -179,6 +192,12 @@ mod imp {
     }
 
     pub fn open_app(app: &str) -> Result<(), String> {
+        if let Some(link) = safe_link(app) {
+            use windows::core::HSTRING;
+            use windows::Win32::UI::Shell::ShellExecuteW;
+            let r = unsafe { ShellExecuteW(None, &HSTRING::from("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL) };
+            return if r.0 as isize > 32 { Ok(()) } else { Err("Windows has no app set up to open that link.".into()) };
+        }
         let a = safe_app_name(app)?;
         std::process::Command::new("cmd")
             .args(["/C", "start", "", a])
@@ -282,7 +301,8 @@ mod imp {
             50000 => "button", 50002 => "checkbox", 50003 => "combobox", 50004 => "edit", 50005 => "link",
             50006 => "image", 50007 => "listitem", 50008 => "list", 50009 => "menu", 50010 => "menubar",
             50011 => "menuitem", 50013 => "radio", 50018 => "tab", 50019 => "tabitem", 50020 => "text",
-            50023 => "tree", 50024 => "treeitem", 50026 => "group", 50029 => "table", 50032 => "window",
+            50012 => "progressbar", 50023 => "tree", 50024 => "treeitem", 50026 => "group", 50028 => "table", 50029 => "dataitem",
+            50030 => "document", 50032 => "window", 50034 => "header", 50035 => "headeritem", 50036 => "table",
             _ => "control",
         }
     }
@@ -318,7 +338,7 @@ mod imp {
                 let password = el.CachedIsPassword().unwrap_or(BOOL(0)).as_bool();
                 let ct = el.CachedControlType().map(|c| c.0).unwrap_or(0);
                 let editable = ct == 50004;
-                if name.is_empty() && !password && !editable { continue }
+                if name.is_empty() && !password && !editable && ct != 50030 { continue }
                 let r: RECT = el.CachedBoundingRectangle().unwrap_or_default();
                 let (w, h) = (r.right - r.left, r.bottom - r.top);
                 if w <= 0 || h <= 0 { continue }
@@ -326,7 +346,7 @@ mod imp {
                 let id = el.CachedAutomationId().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
                 let enabled = el.CachedIsEnabled().unwrap_or(BOOL(1)).as_bool();
                 let focused = el.CachedHasKeyboardFocus().unwrap_or(BOOL(0)).as_bool();
-                let value = if password || role != "edit" { None } else {
+                let value = if password || (role != "edit" && role != "document") { None } else {
                     el.GetCachedPropertyValue(UIA_ValueValuePropertyId).ok()
                         .and_then(|v| BSTR::try_from(&v).ok()).map(|b| String::from_utf16_lossy(&b))
                         .map(|v| v.chars().take(400).collect())
@@ -466,6 +486,8 @@ mod tests {
         assert_eq!(parse_combo("Alt+Tab").unwrap().1, 0x09);
         assert_eq!(parse_combo("Alt").unwrap(), (vec![], 0x12));
         assert!(parse_combo("Ctrl+Alt").is_err());
+        assert_eq!(parse_combo("VolumeUp").unwrap(), (vec![], 0xAF));
+        assert_eq!(parse_combo("Win+.").unwrap(), (vec![0x5B], 0xBE));
         assert!(parse_combo("A+B").is_err());
         assert!(parse_combo("Ctrl+Banana").is_err());
     }
@@ -473,6 +495,10 @@ mod tests {
     #[test]
     fn app_names() {
         assert!(safe_app_name("notepad").is_ok());
+        assert!(safe_link("mailto:a@b.com?subject=Hi%20there").is_some());
+        assert!(safe_link("search-ms:query=budget").is_some());
+        assert!(safe_link("file:///C:/Windows/System32/cmd.exe").is_none());
+        assert!(safe_link("C:\\Windows\\notepad.exe").is_none());
         assert!(safe_app_name("ms-settings:").is_ok());
         assert!(safe_app_name("notepad & del *").is_err());
         assert!(safe_app_name("").is_err());

@@ -1,6 +1,7 @@
 import type { Action } from './types'
 import { fromHindi, HINDI_STOP } from './hindi'
 import { officeClause } from './office'
+import { pcClause } from './pc'
 
 export interface Parsed {
   actions: Action[]
@@ -46,6 +47,8 @@ function clause(c: string): Action[] | null {
   let m: RegExpMatchArray | null
   const office = officeClause(s)
   if (office) return office
+  const pc = pcClause(s)
+  if (pc) return pc
   const k = EVERYDAY[s.toLowerCase().replace(/\s+(it|this|that|the file|the window|everything)$/, '')]
   if (k) return [{ kind: 'key', combo: k }]
   if ((m = s.match(/^close\s+(?:the\s+)?(.+?)(?:\s+window)?$/i)) && !/^(it|this|that|window)$/i.test(m[1])) return [{ kind: 'switch', app: cleanApp(m[1]) }, { kind: 'key', combo: 'Alt+F4' }]

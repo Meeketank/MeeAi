@@ -33,13 +33,14 @@ export function micButton(): HTMLElement {
 }
 
 export function commandBox(onRun?: () => void): HTMLElement {
-  let mode: Mode = 'do'
-  const input = h('input', { class: 'cmd', placeholder: busy() ? t('Correct me or say stop') : t('Tell MeeAi what to do, for example: open notepad, then type "hello"'), spellcheck: false })
-  const modes = h('div', { class: 'seg' })
-  const paintModes = () => modes.replaceChildren(...([['do', 'Do it'], ['preview', 'Preview first'], ['teach', 'Teach me']] as const).map(([m, l]) =>
-    h('button', { class: m === mode ? 'on' : '', onclick: () => { mode = m; paintModes() } }, t(l))))
-  paintModes()
-  const go = () => { const v = input.value; input.value = ''; void run(v, mode); onRun?.() }
+  const input = h('input', { class: 'cmd', placeholder: busy() ? t('Correct me or say stop') : t('Ask anything: open WhatsApp, draft a mail, read this, volume up...'), spellcheck: false })
+  // "preview: ..." and "teach me: ..." still work for a dry run or a lesson.
+  const go = () => {
+    const v = input.value.trim(); input.value = ''
+    const m = v.match(/^(preview|teach me)\s*:\s*(.+)$/i)
+    const mode: Mode = m ? (m[1].toLowerCase() === 'preview' ? 'preview' : 'teach') : 'do'
+    void run(m ? m[2] : v, mode); onRun?.()
+  }
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go() })
   return h('div', { class: 'cmdbox' },
     h('div', { class: 'cmdrow' },
@@ -48,6 +49,6 @@ export function commandBox(onRun?: () => void): HTMLElement {
       h('button', { class: 'btn primary', onclick: go }, icon('send'), t('Go')),
       busy() ? h('button', { class: 'btn danger', onclick: stop }, icon('stop'), t('Stop')) : null,
     ),
-    h('div', { class: 'cmdsub' }, modes, view.voiceError ? h('span', { class: 'err' }, view.voiceError) : null),
+    view.voiceError ? h('div', { class: 'cmdsub' }, h('span', { class: 'err' }, view.voiceError)) : null,
   )
 }

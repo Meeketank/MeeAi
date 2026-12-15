@@ -14,10 +14,12 @@ export type Action =
   | { kind: 'open'; app: string }
   | { kind: 'click'; target: Target; button?: Button; double?: boolean }
   | { kind: 'type'; text: string }
-  | { kind: 'key'; combo: string }
+  | { kind: 'key'; combo: string; times?: number }
   | { kind: 'scroll'; dy: number }
   | { kind: 'wait'; ms: number }
-  | { kind: 'annotate'; target: Target; label: string }
+  | { kind: 'annotate'; target: Target; label: string; seek?: boolean }
+  /** Reads the text of the front window aloud and into the log. */
+  | { kind: 'read' }
   | { kind: 'say'; text: string }
   | { kind: 'switch'; app: string }
   | { kind: 'marks'; show: boolean }

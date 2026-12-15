@@ -13,14 +13,19 @@ function norm(combo: string): string {
 
 export function describe(a: Action): string {
   switch (a.kind) {
-    case 'open': return `open ${a.app}`
+    case 'open': {
+      const to = decodeURIComponent((a.app.match(/^mailto:([^?]*)|[?&]to=([^&]*)/) ?? []).slice(1).find(Boolean) ?? '')
+      if (/^mailto:|mail\.google\.com\/mail\/\?view=cm|outlook\.office\.com\/mail\/deeplink\/compose/.test(a.app)) return `open a mail draft${to ? ` to ${to}` : ''} (not sent)`
+      return `open ${a.app}`
+    }
     case 'click': return `${a.double ? 'double-click' : a.button === 'right' ? 'right-click' : 'click'} ${a.target.name ?? (a.target.mark !== undefined ? `number ${a.target.mark}` : 'a control')}`
     case 'type': return `type "${a.text.length > 60 ? a.text.slice(0, 57) + '...' : a.text}"`
-    case 'key': return `press ${a.combo}`
+    case 'key': return `press ${a.combo}${(a.times ?? 1) > 1 ? ` ${a.times} times` : ''}`
     case 'scroll': return `scroll ${a.dy > 0 ? 'down' : 'up'}`
     case 'wait': return `wait ${Math.round(a.ms / 100) / 10}s`
-    case 'annotate': return `point at ${a.target.name ?? 'a control'}`
+    case 'annotate': return `${a.seek ? 'scroll to' : 'point at'} ${a.target.name ?? 'a control'}`
     case 'say': return `say "${a.text}"`
+    case 'read': return 'read the screen aloud'
     case 'switch': return `switch to ${a.app}`
     case 'marks': return a.show ? 'show numbers on controls' : 'hide the numbers'
     case 'drag': return `drag ${a.from.name ?? 'an item'} to ${a.to.name ?? 'a place'}`

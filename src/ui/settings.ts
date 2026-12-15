@@ -4,11 +4,25 @@ import { BRAND } from '../core/brand'
 import { inTauri } from '../native'
 import { settings, update } from '../store'
 import { t } from '../i18n'
+import { safetyView } from './safety'
+import { enginesView } from './engines'
+import { activityView } from './activity'
 
 let autostart = false
 if (inTauri()) void isEnabled().then((v) => { autostart = v })
 
+type Tab = 'general' | 'safety' | 'engines' | 'activity'
+let tab: Tab = 'general'
+export const setTab = (t: string) => { tab = t as Tab }
+
 export function settingsView(): HTMLElement {
+  const tabs = h('div', { class: 'seg tabs' }, ([['general', 'General'], ['safety', 'Rules and trust'], ['engines', 'Engines'], ['activity', 'History']] as const).map(([id, l]) =>
+    h('button', { class: id === tab ? 'on' : '', onclick: () => { tab = id; document.getElementById('page')?.replaceChildren(settingsView()) } }, t(l))))
+  const body = tab === 'safety' ? safetyView() : tab === 'engines' ? enginesView() : tab === 'activity' ? activityView() : general()
+  return h('section', {}, tabs, body)
+}
+
+function general(): HTMLElement {
   const s = settings()
   const pace = h('input', { type: 'range', min: 0, max: 1200, step: 50, value: s.pace })
   pace.addEventListener('input', () => update({ pace: Number(pace.value) }))

@@ -23,6 +23,14 @@ const v = (alts: string) => new RegExp(`^(.+?)\\s+(?:${alts})${S}(?:do|dena|diji
 const ON = '(?:pe|par|per|पर|पे|ko|को)'
 
 const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(?:awaaz|awaz|aawaz|volume|आवाज़|आवाज|वॉल्यूम)\s+(?:badhao|tez\s+karo|badha\s+do|बढ़ाओ|बढ़ा\s+दो|तेज़\s+करो)$/i, () => 'volume up'],
+  [/^(?:awaaz|awaz|aawaz|volume|आवाज़|आवाज|वॉल्यूम)\s+(?:kam\s+karo|ghatao|kam\s+kar\s+do|कम\s+करो|घटाओ)$/i, () => 'volume down'],
+  [/^(?:awaaz|awaz|aawaz|आवाज़|आवाज)\s+(?:band\s+karo|band\s+kar\s+do|बंद\s+करो)$/i, () => 'mute'],
+  [/^(?:gaana|gana|music|गाना|म्यूज़िक)\s+(?:roko|chalao|bajao|रोको|चलाओ|बजाओ)$/i, () => 'pause the music'],
+  [/^(?:agla|next|अगला)\s+(?:gaana|gana|song|गाना)$/i, () => 'next song'],
+  [/^(?:screenshot|स्क्रीनशॉट)\s+(?:lo|le\s+lo|kheecho|लो|ले\s+लो|खींचो)$/i, () => 'take a screenshot'],
+  [/^(?:ye|yeh|isko|ise|screen|यह|ये|इसे|स्क्रीन)\s+(?:padho|padh\s+do|padhke\s+sunao|पढ़ो|पढ़\s+दो|पढ़कर\s+सुनाओ)$|^(?:padho|पढ़ो)$/i, () => 'read this'],
+  [/^(?:pc|computer|laptop|पीसी|कंप्यूटर)\s+(?:lock\s+karo|lock\s+kar\s+do|लॉक\s+करो)$/i, () => 'lock my pc'],
   [/^(?:numbers?|number\s+wale|नंबर)\s+(?:dikhao|dikha\s+do|दिखाओ|दिखा\s+दो)$/i, () => 'show numbers'],
   [/^(?:numbers?|नंबर)\s+(?:hatao|hata\s+do|band\s+karo|हटाओ|हटा\s+दो)$/i, () => 'hide numbers'],
   [new RegExp(`^(.+?)\\s+${ON}\\s+(?:double|डबल)\\s+(?:click|क्लिक)\\s+(?:karo|kar\\s+do|kijiye|करो|कर\\s+दो|कीजिए)$`, 'i'), (m) => `double click ${m[1]}`],
@@ -74,7 +82,7 @@ export function hindiClause(c: string): string {
 
 /** Whole sentence: split on "phir" and friends, then rewrite each clause. */
 export function fromHindi(text: string): string {
-  const looksHindi = hasDevanagari(text) || /\b(kholo|khol|likho|likh|karo|kar do|dabao|phir|fir|ruko|jao|dikhao|band|pe|par|mat|uske baad)\b/i.test(text)
+  const looksHindi = hasDevanagari(text) || /\b(kholo|khol|likho|likh|karo|kar do|dabao|phir|fir|ruko|jao|dikhao|band|pe|par|mat|uske baad|badhao|padho|lo|bajao|chalao|roko)\b/i.test(text)
   if (!looksHindi) return text
   const quoted: string[] = []
   const masked = text.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })

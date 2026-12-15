@@ -2,7 +2,11 @@ import { settings } from './store'
 
 /** Hindi text for the interface, keyed by the English text so missing entries fall back to English. */
 const HI: Record<string, string> = {
-  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स', 'Your apps': 'आपके ऐप', 'Looking for your apps...': 'आपके ऐप ढूँढ रहे हैं...', 'No apps found.': 'कोई ऐप नहीं मिला।', 'On your desktop': 'डेस्कटॉप पर', 'In the Start menu': 'स्टार्ट मेन्यू में',
+  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स', Routines: 'रूटीन', General: 'सामान्य', History: 'इतिहास', Hold: 'दबाकर रखें', 'anywhere to talk.': 'कहीं भी बोलने के लिए।', 'stops me.': 'मुझे रोकता है।',
+  'You do this often:': 'आप यह अक्सर करते हैं:', 'Save as routine': 'रूटीन बनाओ', 'New routine': 'नया रूटीन', 'Save routine': 'रूटीन सहेजो',
+  'No routines yet. Save one here, or from Home when you repeat a task.': 'अभी कोई रूटीन नहीं। यहाँ बनाएँ, या कोई काम दोहराने पर होम से।',
+  'Save a routine once, run it any time. Say "run monthly report". Every step still passes the safety guard.': 'एक बार रूटीन बनाएँ, कभी भी चलाएँ। बोलें "run monthly report"। हर कदम सुरक्षा जाँच से गुज़रता है।',
+  'Ask anything: open WhatsApp, draft a mail, read this, volume up...': 'कुछ भी कहें: WhatsApp खोलो, मेल लिखो, ये पढ़ो, आवाज़ बढ़ाओ...', 'Your apps': 'आपके ऐप', 'Looking for your apps...': 'आपके ऐप ढूँढ रहे हैं...', 'No apps found.': 'कोई ऐप नहीं मिला।', 'On your desktop': 'डेस्कटॉप पर', 'In the Start menu': 'स्टार्ट मेन्यू में',
   'Every app in your Start menu and on your desktop. Say "open" and its name, in any words close to it.': 'स्टार्ट मेन्यू और डेस्कटॉप के सभी ऐप। "खोलो" के साथ उसका नाम बोलें, मिलता-जुलता नाम भी चलेगा।', Run: 'चलाओ', Preview: 'पहले देखो', 'You do this often': 'आप यह अक्सर करते हैं', 'Save as playbook': 'प्लेबुक बनाओ',
   'Things you can say or type, no engine needed. Chain them with "then". Click one to run it, or the eye to preview without touching anything.': 'ये बातें बोलें या लिखें, किसी इंजन की ज़रूरत नहीं। "फिर" से जोड़ें। चलाने के लिए क्लिक करें, या आँख दबाकर बिना कुछ छुए पहले देखें।',
   'What should I do?': 'मैं क्या करूँ?',

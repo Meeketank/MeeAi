@@ -10,10 +10,10 @@ export function isLoopback(url: string): boolean {
 
 const SYSTEM = `You turn one instruction into a JSON array of steps for a Windows PC. Reply with JSON only.
 Reply as {"steps": [...]}. Step shapes: {"kind":"open","app":string} {"kind":"click","target":{"name":string}} {"kind":"type","text":string}
-{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string} {"kind":"switch","app":string}
+{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string} {"kind":"switch","app":string} {"kind":"read"}
 Use short steps. Never invent passwords. Do not include steps that were not asked for.`
 
-const KINDS = new Set(['open', 'click', 'type', 'key', 'scroll', 'wait', 'annotate', 'say', 'switch'])
+const KINDS = new Set(['open', 'click', 'type', 'key', 'scroll', 'wait', 'annotate', 'say', 'switch', 'read'])
 
 /** Keeps only well-formed steps so a confused model cannot smuggle in anything else. */
 export function validate(raw: unknown): Action[] {
@@ -30,6 +30,7 @@ export function validate(raw: unknown): Action[] {
       case 'scroll': if (Number.isFinite(a.dy)) out.push({ kind: 'scroll', dy: a.dy }); break
       case 'wait': if (Number.isFinite(a.ms)) out.push({ kind: 'wait', ms: Math.min(Math.max(a.ms, 0), 30000) }); break
       case 'annotate': if (a.target && typeof a.target.name === 'string') out.push({ kind: 'annotate', target: { name: a.target.name }, label: String(a.label ?? a.target.name) }); break
+      case 'read': out.push({ kind: 'read' }); break
       case 'say': if (typeof a.text === 'string') out.push({ kind: 'say', text: a.text }); break
       case 'switch': if (typeof a.app === 'string') out.push({ kind: 'switch', app: a.app }); break
     }

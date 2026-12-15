@@ -4,7 +4,7 @@ import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
 import { isStopWord, parse } from './parser'
 import { trustFor, type TrustMap } from './trust'
-import { diff, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
+import { diff, fingerprint, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
 import { locate } from './locate'
 import { bonus, remember, type AppMemory } from './memory'
 import { redact } from './redact'
@@ -28,6 +28,8 @@ export interface SessionOptions {
   memory?: { get: () => AppMemory; set: (m: AppMemory) => void }
   /** Milliseconds of pause between actions so the person can follow and interrupt. */
   pace?: () => number
+  /** Reads text aloud ("read this"). */
+  speak?: (text: string) => void
   settle?: SettleOptions
   onState?: (s: SessionState) => void
   onLog?: (e: LogEntry) => void
@@ -370,7 +372,7 @@ export class Session {
         break
       }
       case 'type': await b.typeText(a.text); break
-      case 'key': await b.press(a.combo); break
+      case 'key': for (let i = 0; i < Math.min(a.times ?? 1, 50); i++) await b.press(a.combo); break
       case 'scroll': await b.scroll(a.dy); break
       case 'wait': await sleep(a.ms); break
       case 'switch': {
@@ -382,7 +384,15 @@ export class Session {
         break
       }
       case 'annotate': {
-        const pos = await this.find(a, screen)
+        let pos = await this.find(a, screen, !a.seek)
+        // "scroll until you see X": keep scrolling while the page still moves.
+        for (let i = 0; a.seek && !pos && i < 15 && !this.stopped; i++) {
+          const before = fingerprint(screen)
+          await b.scroll(4)
+          screen = (await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)).screen
+          pos = await this.find(a, screen, false)
+          if (!pos && fingerprint(screen) === before) break
+        }
         if (pos) await b.annotate(pos.x, pos.y, a.label)
         else this.note('warn', `I could not find "${a.target.name}" on screen.`)
         return this.metric(m)
@@ -395,7 +405,15 @@ export class Session {
         this.note('info', `Numbered ${list.length} controls. Say "click" and a number.`)
         return this.metric(m)
       }
-      case 'say': this.note('info', a.text); return this.metric(m)
+      case 'say': this.note('info', a.text); this.o.speak?.(a.text); return this.metric(m)
+      case 'read': {
+        let text = readable(screen)
+        if (text.length < 40) { try { text = readable({ ...screen, controls: await b.ocr() }) || text } catch { /* no OCR language installed */ } }
+        if (!text) { this.note('warn', 'I found no text to read in this window.'); return this.metric(m) }
+        this.note('info', text.length > 3000 ? text.slice(0, 3000) + '...' : text)
+        this.o.speak?.(text.slice(0, 1500))
+        return this.metric({ ...m, outcome: 'verified' })
+      }
     }
     m.actMs = now() - a0
     await b.markOwnInput()
@@ -430,6 +448,19 @@ export class Session {
   }
 }
 
+const PROSE = new Set(['text', 'document', 'edit', 'listitem', 'heading', 'ocr', 'dataitem', 'treeitem', 'header', 'hyperlink', 'link'])
+
+/** The words of a window in reading order (top to bottom, left to right), without buttons and chrome. */
+export function readable(s: ScreenInfo): string {
+  const seen = new Set<string>()
+  return s.controls
+    .filter((c) => PROSE.has(c.role) && !c.password)
+    .sort((a, b) => (Math.abs(a.y - b.y) < 8 ? a.x - b.x : a.y - b.y))
+    .map((c) => (c.role === 'edit' || c.role === 'document' ? c.value || c.name : c.name).trim())
+    .filter((t) => t && !seen.has(t) && seen.add(t))
+    .join('\n')
+}
+
 /** Compares before and after to decide whether a step did what it was meant to. Never repeats an action itself. */
 export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: ReturnType<typeof diff>, clicked?: Control): { ok: boolean | null; evidence: string } {
   switch (a.kind) {
@@ -439,6 +470,7 @@ export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: Retur
         if (browser && (d.titleChanged || d.processChanged)) return { ok: true, evidence: `the browser shows "${after.windowTitle}".` }
         return browser ? { ok: null, evidence: 'the browser is in front but its title did not change yet.' } : { ok: false, evidence: 'no browser came to the front' }
       }
+      if (/^[a-z][a-z-]+:/i.test(a.app)) return d.processChanged || d.titleChanged ? { ok: true, evidence: `"${after.windowTitle || after.process}" opened.` } : { ok: null, evidence: 'Windows was asked to open it; no new window yet.' }
       const app = a.app.toLowerCase().replace(/:$/, '')
       if (after.process.toLowerCase().includes(app) || after.windowTitle.toLowerCase().includes(app)) return { ok: true, evidence: `"${after.windowTitle || after.process}" is in front.` }
       if (d.processChanged || d.titleChanged) return { ok: null, evidence: `a new window is in front ("${after.windowTitle}"), but its name does not match ${a.app}.` }
@@ -465,6 +497,8 @@ export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: Retur
     case 'drag':
       return d.any ? { ok: true, evidence: 'the screen changed after the drop.' } : { ok: null, evidence: 'no visible change after the drop.' }
     case 'key':
+      // Sound and media keys act on Windows itself, not on the window: nothing on screen to check.
+      if (/^(Volume|PlayPause|NextTrack|PrevTrack)/.test(a.combo)) return { ok: true, evidence: 'Windows took the key.' }
       return d.any ? { ok: true, evidence: 'the screen responded.' } : { ok: null, evidence: 'no visible change.' }
     default:
       return { ok: null, evidence: '' }

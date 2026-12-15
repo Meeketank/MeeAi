@@ -1,3 +1,4 @@
 let impl: (id: string) => void = () => {}
 export const setNav = (f: (id: string) => void) => { impl = f }
-export const go = (id: 'home' | 'live' | 'playbooks' | 'skills' | 'safety' | 'engines' | 'activity' | 'settings') => impl(id)
+export type Page = 'home' | 'live' | 'playbooks' | 'safety' | 'engines' | 'activity' | 'settings'
+export const go = (id: Page) => impl(id)

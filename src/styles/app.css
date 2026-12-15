@@ -126,3 +126,16 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .chip.icononly { border-radius: 0 999px 999px 0; padding: 7px 10px; display: inline-flex; align-items: center; }
 .chip.icononly .ico svg { width: 14px; height: 14px; }
 .card.suggest { border-color: var(--violet); }
+/* One-screen home: big and calm when idle, compact while working. */
+.home { display: flex; flex-direction: column; min-height: 100%; }
+.home:not(.active) .hero { margin: auto 0; padding-bottom: 60px; }
+.home:not(.active) .orb { width: 132px; height: 132px; margin-bottom: 22px; }
+.home h1 { font-size: 34px; letter-spacing: -.02em; margin: 0 0 22px; }
+.home .hint { margin-top: 18px; font-size: 13px; } .hint kbd { font-size: 12px; }
+.home.active .hero { display: grid; grid-template-columns: 56px 1fr; gap: 6px 16px; align-items: center; text-align: left; padding-top: 0; }
+.home.active .orb { width: 56px; height: 56px; margin: 0; grid-row: span 2; }
+.home.active .cmdbox { max-width: none; margin: 0; }
+.taskline { display: flex; align-items: center; gap: 12px; min-width: 0; } .taskline h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home .timeline { flex: 1; overflow: auto; } .evtext { white-space: pre-wrap; }
+.suggestbar { display: flex; align-items: center; gap: 12px; justify-content: center; color: var(--muted); font-size: 13px; padding: 10px; border-top: 1px solid var(--line); margin-top: 12px; } .suggestbar b { color: var(--text); font-weight: 500; }
+.seg.tabs { margin-bottom: 18px; }

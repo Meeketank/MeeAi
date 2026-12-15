@@ -5,25 +5,15 @@ import { inTauri } from './native'
 import { onChange } from './controller'
 import { settings, subscribe, update } from './store'
 import { homeView } from './ui/home'
-import { liveView } from './ui/live'
 import { playbooksView } from './ui/playbooks'
-import { skillsView } from './ui/skills'
-import { safetyView } from './ui/safety'
-import { enginesView } from './ui/engines'
-import { activityView } from './ui/activity'
-import { settingsView } from './ui/settings'
+import { settingsView, setTab } from './ui/settings'
 import { onboarding } from './ui/onboarding'
 import { setNav } from './nav'
 import { t } from './i18n'
 
 const NAV = [
   ['home', 'Home', 'home', homeView],
-  ['live', 'Live', 'live', liveView],
-  ['skills', 'Skills', 'cap', skillsView],
-  ['playbooks', 'Playbooks', 'book', playbooksView],
-  ['safety', 'Rules and trust', 'shield', safetyView],
-  ['engines', 'Engines', 'chip', enginesView],
-  ['activity', 'Activity', 'list', activityView],
+  ['playbooks', 'Routines', 'book', playbooksView],
   ['settings', 'Settings', 'gear', settingsView],
 ] as const
 
@@ -31,7 +21,12 @@ type Id = (typeof NAV)[number][0]
 let page: Id = 'home'
 const app = document.getElementById('app')!
 
-function nav(id: string) { page = id as Id; draw() }
+// Old page names land where their content lives now.
+function nav(id: string) {
+  if (id === 'live') id = 'home'
+  if (id === 'safety' || id === 'engines' || id === 'activity') { setTab(id); id = 'settings' }
+  page = id as Id; draw()
+}
 setNav(nav)
 
 function titlebar() {
@@ -72,6 +67,6 @@ function refresh() {
   if (typing) { const c = el.querySelector<HTMLInputElement>('.cmd'); if (c) { c.value = saved; c.focus() } }
 }
 onChange(refresh)
-subscribe(() => { if (page === 'home' || page === 'activity' || page === 'playbooks') refresh() })
+subscribe(() => { if (page === 'home' || page === 'settings' || page === 'playbooks') refresh() })
 
 draw()

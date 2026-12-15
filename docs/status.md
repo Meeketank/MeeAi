@@ -20,7 +20,10 @@ Honest status of every capability, as of version 0.1.0.
 | Loading and busy detection | Built | Progress bars, busy labels, "Not responding" |
 | Error dialog detection after a step | Built | Pauses and shows the message |
 | Multi-monitor | Partial | Overlay and marks span every monitor; OCR reads the primary one |
-| Event-driven updates instead of polling | Planned | Improvement 6 |
+| Event-driven updates instead of polling | Built | WinEvent hooks on the front app; the screen is read once when it goes quiet |
+| Fast screen read | Built | One cached UI Automation call per read instead of one call per property |
+| Read the screen aloud ("read this") | Built | UI text in reading order, OCR when the app exposes none |
+| Scroll until something appears | Built | Stops at the end of the page |
 | Charts, images, icons without names | Not supported | Needs a vision model; see improvements.md |
 
 ## Voice
@@ -54,7 +57,9 @@ Honest status of every capability, as of version 0.1.0.
 | Learned controls per program | Built | Improvement 3 |
 | Numbered marks | Built | Improvement 5 |
 | Preview (ghost run) and Teach me | Built | |
-| Playbooks with blanks | Built | |
+| Playbooks (Routines) with blanks | Built | |
+| Everyday PC: volume, media keys, lock, screenshot, emoji, clipboard history, 40 Settings pages, file search, sums, time and date | Built | |
+| Mail drafts in the default mail app, Gmail or Outlook web | Built | Opened filled in, never sent; you press Send |
 | Office know-how: Excel cells, formulas, tables, chart, sort, filter, freeze; Word headings, replace, formatting; PowerPoint slides, titles, points, slideshow | Built | Keyboard and ribbon keytips; English Office UI assumed for placeholders |
 | Browser: find a tab, search inside the page, search Google, YouTube and other sites, open a website | Built | Edge and Chrome shortcuts |
 | Skills page with every command, run or preview | Built | Each example is tested |

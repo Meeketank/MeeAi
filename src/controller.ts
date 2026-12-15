@@ -78,6 +78,7 @@ function build(): Session {
   return new Session({
     bridge,
     rules: () => parseRules(settings().rules),
+    speak: (text) => speak(text),
     trust: effectiveTrust,
     pace: () => settings().pace,
     plan: (t, screen) => localPlanner(settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
