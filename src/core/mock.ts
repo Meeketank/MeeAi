@@ -25,6 +25,7 @@ export class MockBridge implements Bridge {
     { name: 'WordPad', target: 'shell:AppsFolder\\WordPad', from: 'start' },
     { name: 'Tally Prime', target: 'C:\\Users\\Public\\Desktop\\Tally Prime.lnk', from: 'desktop' },
   ]
+  quietMs?: () => Promise<number | null>
   async apps() { return this.installed }
   async launch(t: string) { this.calls.push(`launch:${t}`); const a = this.installed.find((x) => x.target === t)!; this.process = a.name.toLowerCase(); this.title = a.name }
   async openApp(a: string) { this.calls.push(`open:${a}`); this.process = a; this.title = `Untitled - ${a}` }

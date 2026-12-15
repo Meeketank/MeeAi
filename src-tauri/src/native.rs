@@ -107,7 +107,58 @@ mod imp {
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationValuePattern, TreeScope_Descendants, UIA_ValuePatternId};
+    use windows::Win32::UI::Accessibility::*;
+    use windows::core::BSTR;
+
+    thread_local! {
+        /// Creating the automation object costs a few ms; each worker thread keeps one.
+        static UIA: std::cell::RefCell<Option<IUIAutomation>> = const { std::cell::RefCell::new(None) };
+    }
+    unsafe fn automation() -> Result<IUIAutomation, String> {
+        UIA.with(|c| {
+            if let Some(a) = c.borrow().as_ref() { return Ok(a.clone()) }
+            let a: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
+            *c.borrow_mut() = Some(a.clone());
+            Ok(a)
+        })
+    }
+
+    // Counts UI changes in the front app, so "has the screen settled?" is a cheap number check
+    // instead of re-reading the whole control tree every 70 ms.
+    static LAST_UI_EVENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+
+    unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_object: i32, _: i32, _: u32, _: u32) {
+        // The mouse pointer and the blinking caret move all the time and say nothing about the app.
+        if id_object == OBJID_CURSOR.0 || id_object == OBJID_CARET.0 { return }
+        if event != EVENT_SYSTEM_FOREGROUND {
+            let mut pid = 0u32;
+            let mut fg_pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut fg_pid));
+            if pid == 0 || pid != fg_pid || pid == std::process::id() { return }
+        }
+        LAST_UI_EVENT.store(now_ms(), Ordering::Relaxed);
+    }
+
+    /// Starts the watcher thread once. Returns ms since the front app last changed, or None if hooks failed.
+    pub fn ui_quiet_ms() -> Option<u64> {
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        static OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        STARTED.call_once(|| {
+            LAST_UI_EVENT.store(now_ms(), Ordering::Relaxed);
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || unsafe {
+                let a = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                let b = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_VALUECHANGE, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                let _ = tx.send(!a.is_invalid() && !b.is_invalid());
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() { let _ = DispatchMessageW(&msg); }
+            });
+            OK.store(rx.recv().unwrap_or(false), Ordering::SeqCst);
+        });
+        if OK.load(Ordering::SeqCst) { Some(now_ms().saturating_sub(LAST_UI_EVENT.load(Ordering::Relaxed))) } else { None }
+    }
     use windows::Win32::Foundation::LPARAM;
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     use windows::Win32::UI::WindowsAndMessaging::*;
@@ -151,9 +202,12 @@ mod imp {
     }
 
     pub fn type_text(text: &str) -> Result<(), String> {
-        for unit in text.encode_utf16() {
-            send(&[key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)])?;
-            std::thread::sleep(std::time::Duration::from_millis(8));
+        // Small batches: fast, but slow apps still get time to keep up and drop nothing.
+        let units: Vec<u16> = text.encode_utf16().collect();
+        for chunk in units.chunks(24) {
+            let batch: Vec<INPUT> = chunk.iter().flat_map(|&u| [key_input(0, u, KEYEVENTF_UNICODE), key_input(0, u, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]).collect();
+            send(&batch)?;
+            std::thread::sleep(std::time::Duration::from_millis(4));
         }
         Ok(())
     }
@@ -176,11 +230,12 @@ mod imp {
     pub fn click(x: i32, y: i32, right: bool, double: bool) -> Result<(), String> {
         let mut p = windows::Win32::Foundation::POINT::default();
         unsafe { let _ = GetCursorPos(&mut p); }
-        for i in 1..=12 {
-            let nx = p.x + (x - p.x) * i / 12;
-            let ny = p.y + (y - p.y) * i / 12;
+        // A short visible glide (about 50 ms) so the person can follow the pointer.
+        for i in 1..=8 {
+            let nx = p.x + (x - p.x) * i / 8;
+            let ny = p.y + (y - p.y) * i / 8;
             unsafe { let _ = SetCursorPos(nx, ny); }
-            std::thread::sleep(std::time::Duration::from_millis(9));
+            std::thread::sleep(std::time::Duration::from_millis(6));
         }
         let (d, u) = if right { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
         for _ in 0..(if double { 2 } else { 1 }) {
@@ -244,31 +299,40 @@ mod imp {
         let mut controls = Vec::new();
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
+            let ua = automation()?;
             let root = ua.ElementFromHandle(fg).map_err(|e| e.to_string())?;
             let cond = ua.CreateTrueCondition().map_err(|e| e.to_string())?;
-            let all = root.FindAll(TreeScope_Descendants, &cond).map_err(|e| e.to_string())?;
-            let n = all.Length().unwrap_or(0).min(600);
+            // One cross-process call fetches every property of every control. Reading them one by one
+            // costs a round trip each and made a full read take seconds in big apps.
+            let cr = ua.CreateCacheRequest().map_err(|e| e.to_string())?;
+            for p in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_AutomationIdPropertyId,
+                      UIA_IsEnabledPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId, UIA_ValueValuePropertyId] {
+                cr.AddProperty(p).map_err(|e| e.to_string())?;
+            }
+            let all = root.FindAllBuildCache(TreeScope_Descendants, &cond, &cr).map_err(|e| e.to_string())?;
+            let n = all.Length().unwrap_or(0).min(1500);
             for i in 0..n {
                 let Ok(el) = all.GetElement(i) else { continue };
-                if el.CurrentIsOffscreen().unwrap_or(BOOL(0)).as_bool() { continue }
-                let name = el.CurrentName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
-                let password = el.CurrentIsPassword().unwrap_or(BOOL(0)).as_bool();
-                let editable = el.CurrentControlType().map(|c| c.0 == 50004).unwrap_or(false);
+                if el.CachedIsOffscreen().unwrap_or(BOOL(0)).as_bool() { continue }
+                let name = el.CachedName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
+                let password = el.CachedIsPassword().unwrap_or(BOOL(0)).as_bool();
+                let ct = el.CachedControlType().map(|c| c.0).unwrap_or(0);
+                let editable = ct == 50004;
                 if name.is_empty() && !password && !editable { continue }
-                let r: RECT = el.CurrentBoundingRectangle().unwrap_or_default();
+                let r: RECT = el.CachedBoundingRectangle().unwrap_or_default();
                 let (w, h) = (r.right - r.left, r.bottom - r.top);
                 if w <= 0 || h <= 0 { continue }
-                let role = role_name(el.CurrentControlType().map(|c| c.0).unwrap_or(0)).to_string();
-                let id = el.CurrentAutomationId().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
-                let enabled = el.CurrentIsEnabled().unwrap_or(BOOL(1)).as_bool();
-                let focused = el.CurrentHasKeyboardFocus().unwrap_or(BOOL(0)).as_bool();
+                let role = role_name(ct).to_string();
+                let id = el.CachedAutomationId().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
+                let enabled = el.CachedIsEnabled().unwrap_or(BOOL(1)).as_bool();
+                let focused = el.CachedHasKeyboardFocus().unwrap_or(BOOL(0)).as_bool();
                 let value = if password || role != "edit" { None } else {
-                    el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()
-                        .and_then(|v| v.CurrentValue().ok()).map(|b| String::from_utf16_lossy(&b))
+                    el.GetCachedPropertyValue(UIA_ValueValuePropertyId).ok()
+                        .and_then(|v| BSTR::try_from(&v).ok()).map(|b| String::from_utf16_lossy(&b))
                         .map(|v| v.chars().take(400).collect())
                 };
                 controls.push(Control { name, role, x: r.left, y: r.top, w, h, password, id, enabled, focused, value });
+                if controls.len() >= 600 { break }
             }
         }
         Ok(ScreenInfo { window_title: title, process, controls })
@@ -386,6 +450,7 @@ mod imp {
     pub fn ocr_screen() -> Result<Vec<Control>, String> { Err(NO.into()) }
     pub fn list_windows() -> Vec<WindowInfo> { vec![] }
     pub fn focus_window(_: &str) -> Result<String, String> { Err(NO.into()) }
+    pub fn ui_quiet_ms() -> Option<u64> { None }
 }
 
 pub use imp::*;

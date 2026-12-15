@@ -74,6 +74,8 @@ export interface Bridge {
   apps?(refresh?: boolean): Promise<{ name: string; target: string; from: string }[]>
   /** Starts an app from apps() by its target. */
   launch?(target: string): Promise<void>
+  /** Ms since the front app last changed, from UI events. Null or missing: fall back to re-reading the screen. */
+  quietMs?(): Promise<number | null>
   click(x: number, y: number, button: Button, double: boolean): Promise<void>
   drag(x1: number, y1: number, x2: number, y2: number): Promise<void>
   typeText(text: string): Promise<void>

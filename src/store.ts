@@ -50,7 +50,7 @@ export const DEFAULTS: Settings = {
   llmArgs: '',
   sttExe: '',
   sttArgs: '',
-  pace: 300,
+  pace: 100,
   speakReplies: false,
   hearAlways: false,
   noteColor: '#ffffff',

@@ -55,6 +55,7 @@ export interface Settled { screen: ScreenInfo; ms: number; timedOut: boolean; bu
  */
 export async function settle(b: Bridge, o: SettleOptions = SETTLE_DEFAULT, stopped: () => boolean = () => false): Promise<Settled> {
   const t0 = performance.now()
+  if (b.quietMs && (await b.quietMs()) !== null) return settleByEvents(b, o, stopped, t0)
   let s = await b.screen()
   let fp = fingerprint(s)
   let stableSince = performance.now()
@@ -67,6 +68,25 @@ export async function settle(b: Bridge, o: SettleOptions = SETTLE_DEFAULT, stopp
     const f = fingerprint(s)
     if (f !== fp) { fp = f; stableSince = performance.now() }
   }
+  return { screen: s, ms: performance.now() - t0, timedOut: false, busy: looksBusy(s) }
+}
+
+/** Event-driven: waits until the front app has sent no UI events for quietMs, then reads the screen once. */
+async function settleByEvents(b: Bridge, o: SettleOptions, stopped: () => boolean, t0: number): Promise<Settled> {
+  const poll = Math.min(o.pollMs, 25)
+  while (!stopped()) {
+    const elapsed = performance.now() - t0
+    // Quiet only counts from the start of the wait, so an app that has not reacted yet is not "settled".
+    const quiet = Math.min((await b.quietMs!()) ?? 0, elapsed)
+    if (quiet >= o.quietMs || elapsed > o.timeoutMs) {
+      const s = await b.screen()
+      const ms = performance.now() - t0
+      if (elapsed > o.timeoutMs) return { screen: s, ms, timedOut: true, busy: looksBusy(s) }
+      if (!looksBusy(s)) return { screen: s, ms, timedOut: false, busy: false }
+    }
+    await new Promise((r) => setTimeout(r, poll))
+  }
+  const s = await b.screen()
   return { screen: s, ms: performance.now() - t0, timedOut: false, busy: looksBusy(s) }
 }
 

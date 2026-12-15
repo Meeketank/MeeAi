@@ -32,6 +32,8 @@ async fn focus_window(query: String) -> Result<String, String> { blocking(move |
 #[tauri::command]
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
 #[tauri::command]
+fn ui_quiet_ms() -> Option<u64> { native::ui_quiet_ms() }
+#[tauri::command]
 async fn list_apps(refresh: bool) -> Result<Vec<apps::AppEntry>, String> { blocking(move || apps::list(refresh)).await }
 #[tauri::command]
 async fn launch_app(target: String) -> Result<(), String> { blocking(move || apps::launch(&target)).await? }
@@ -237,7 +239,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])

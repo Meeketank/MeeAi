@@ -173,3 +173,25 @@ describe('supporting pieces', () => {
     expect(extractJson('{"steps":[{"kind":"say","text":"x"}]}')).toEqual([{ kind: 'say', text: 'x' }])
   })
 })
+
+describe('event-driven settle', () => {
+  it('reads the screen once when the app is quiet, not every poll', async () => {
+    const b = new MockBridge()
+    let reads = 0
+    const screen = b.screen.bind(b)
+    b.screen = async () => { reads++; return screen() }
+    let last = performance.now()
+    b.quietMs = async () => performance.now() - last
+    const r = await settle(b, { quietMs: 40, timeoutMs: 1000, pollMs: 5 })
+    expect(r.timedOut).toBe(false)
+    expect(reads).toBe(1)
+    expect(r.ms).toBeGreaterThanOrEqual(39)
+    // An app that keeps changing is waited out until the timeout.
+    reads = 0
+    const busy = setInterval(() => { last = performance.now() }, 5)
+    const r2 = await settle(b, { quietMs: 40, timeoutMs: 150, pollMs: 5 })
+    clearInterval(busy)
+    expect(r2.timedOut).toBe(true)
+    expect(reads).toBe(1)
+  })
+})
