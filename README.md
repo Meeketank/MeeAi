@@ -20,7 +20,7 @@ Short alternative name: **Axon** (one constant in `src/core/brand.ts`).
 ```
 npm ci
 npm run dev          # the interface in a browser, with a pretend PC (no real control)
-npm test             # 28 tests on the agent core
+npm test             # 48 tests on the agent core
 npx tauri dev        # the real app, on Windows
 npx tauri build      # MeeAi-Setup.exe (NSIS) in src-tauri/target/release/bundle/nsis
 ```
@@ -35,4 +35,12 @@ Import the repository in Vercel and deploy. `vercel.json` already points the out
 
 `Ctrl+Alt+Space` opens the quick bar anywhere. `Ctrl+Alt+X` stops everything.
 
-See `docs/` for the design.
+## Docs
+
+- `docs/improvements.md`: ten improvements over conventional computer-use agents, five of them built.
+- `docs/status.md`: what is built, partial, needs a free local engine, planned, or not supported.
+- `docs/architecture.md`, `docs/safety.md`, `docs/engines.md`.
+
+## Release
+
+Copy `build/meeai-workflow.yml` to `.github/workflows/meeai.yml`. Every push builds the installer as a downloadable artifact. Push a tag such as `v0.1.0` to publish `MeeAi-Setup.exe` on the Releases page, which the website's Download button uses.
