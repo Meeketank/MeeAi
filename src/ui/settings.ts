@@ -32,6 +32,7 @@ export function settingsView(): HTMLElement {
     h('div', { class: 'card' }, h('h3', {}, 'Background and voice'),
       check('Start MeeAi quietly when I sign in to Windows', autostart, (v) => { autostart = v; if (inTauri()) void (v ? enable() : disable()) }),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
+      check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),
     h('div', { class: 'card' }, h('h3', {}, 'About'),
       h('p', {}, `${BRAND.name} 0.1.0. Alternative name idea: ${BRAND.altName}.`),

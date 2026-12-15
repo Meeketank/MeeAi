@@ -1,5 +1,5 @@
 import { h, icon } from './dom'
-import { view, stop, pause, resume, answer, nextLesson } from '../controller'
+import { view, stop, pause, resume, answer, nextLesson, pick } from '../controller'
 import { busy, commandBox, orb, statePill } from './common'
 
 export function liveView(): HTMLElement {
@@ -22,6 +22,14 @@ export function liveView(): HTMLElement {
         h('button', { class: 'btn', onclick: () => answer(false) }, 'Skip it'),
         h('button', { class: 'btn danger', onclick: stop }, 'Stop everything'),
       )) : null,
+    view.choice ? h('div', { class: 'ask teach' },
+      h('div', { class: 'asktitle' }, 'Which one did you mean?'),
+      h('p', {}, view.choice.question + ' The numbers are shown on screen too.'),
+      h('div', { class: 'row' },
+        view.choice.options.map((o, i) => h('button', { class: 'btn', onclick: () => pick(i) }, o)),
+        h('button', { class: 'btn danger', onclick: () => pick(-1) }, 'None of these'),
+      )) : null,
+    view.heard ? h('p', { class: 'heard' }, h('span', { class: 'muted' }, 'Heard: '), view.heard) : null,
     view.lesson ? h('div', { class: 'ask teach' },
       h('div', { class: 'asktitle' }, `Step ${view.lesson.n} of ${view.lesson.total}`),
       h('p', {}, `Try it yourself: ${view.lesson.step}. I am pointing at it on screen.`),
@@ -30,6 +38,7 @@ export function liveView(): HTMLElement {
         h('button', { class: 'btn', onclick: () => nextLesson(false) }, 'End lesson'),
       )) : null,
     commandBox(),
+    h('div', { class: 'legend muted' }, h('i', { class: 'dot verified' }), 'checked on screen', h('i', { class: 'dot unverified' }), 'done, not confirmed', h('i', { class: 'dot warn' }), 'problem', h('i', { class: 'dot blocked' }), 'refused'),
     h('div', { class: 'timeline' },
       view.log.length
         ? [...view.log].reverse().map((e) => h('div', { class: 'ev' }, h('i', { class: dot(e.level) }), h('span', { class: 'time' }, new Date(e.at).toLocaleTimeString()), h('span', {}, e.text)))

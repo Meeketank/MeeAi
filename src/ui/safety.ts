@@ -2,6 +2,7 @@ import { h } from './dom'
 import { parseRules } from '../core/rules'
 import { DEFAULT_TRUST, type Trust } from '../core/trust'
 import { settings, update } from '../store'
+import { forgetApp } from '../core/memory'
 
 const GUARDS = [
   'Asks before anything that deletes, sends, pays, orders, or can not be undone.',
@@ -35,5 +36,14 @@ export function safetyView(): HTMLElement {
       h('div', { class: 'fields' }, proc, level, h('button', { class: 'btn', onclick: () => { const k = proc.value.trim().toLowerCase().replace(/\.exe$/, ''); if (k) update({ trust: { ...settings().trust, [k]: level.value as Trust } }) } }, 'Set')),
       entries.map(([k, v]) => h('div', { class: 'rowitem' }, h('b', {}, k), h('span', { class: `tag ${v}` }, v === 'hands-off' ? 'Hands-off' : v === 'ask' ? 'Ask each step' : 'Normal'),
         settings().trust[k] ? h('button', { class: 'btn small', onclick: () => { const t = { ...settings().trust }; delete t[k]; update({ trust: t }) } }, 'Reset') : null))),
+    h('div', { class: 'card' },
+      h('h3', {}, 'What MeeAi has learned'),
+      h('p', { class: 'muted' }, 'Which control worked for which request in each program, so it finds things faster and asks you less. Only names and rough positions are kept, never screen contents.'),
+      Object.values(settings().memory).length
+        ? Object.values(settings().memory).sort((a, b) => b.last - a.last).slice(0, 60).map((e) => h('div', { class: 'rowitem' },
+            h('b', {}, e.app), h('span', {}, `"${e.want}" is "${e.name}" (${e.role})`), h('span', { class: 'muted' }, `${e.ok} worked, ${e.bad} failed`), h('span', { class: 'spacer' }),
+            h('button', { class: 'btn small', onclick: () => update({ memory: forgetApp(settings().memory, e.app) }) }, `Forget ${e.app}`)))
+        : h('p', { class: 'muted' }, 'Nothing learned yet.'),
+      Object.values(settings().memory).length ? h('button', { class: 'btn', onclick: () => update({ memory: {} }) }, 'Forget everything') : null),
   )
 }

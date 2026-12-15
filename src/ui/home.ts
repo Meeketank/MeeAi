@@ -9,7 +9,8 @@ const IDEAS: [string, string][] = [
   ['Open Notepad and write a note', 'open notepad, then type "Meeting notes"'],
   ['Show me where Save is', 'where is Save'],
   ['Search the web', 'open edge, then search for weather today'],
-  ['Teach me a shortcut', 'press ctrl+shift+s'],
+  ['Number everything I can click', 'show numbers'],
+  ['Go back to my spreadsheet', 'switch to excel'],
 ]
 
 export function homeView(): HTMLElement {

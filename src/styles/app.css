@@ -92,3 +92,8 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .bar-ask { margin: 8px 6px 0; background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.5); border-radius: 14px; padding: 10px 14px; white-space: pre-wrap; }
 ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.dot.verified { background: var(--ok); } .dot.unverified { background: transparent; border: 2px solid var(--muted); width: 9px; height: 9px; box-sizing: border-box; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 12px; margin-top: 14px; } .legend .dot { margin-left: 8px; }
+.heard { margin: 8px 0 0; font-style: italic; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; } .stats div { background: rgba(0,0,0,.25); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; } .stats b { font-size: 22px; } .stats span { color: var(--muted); font-size: 12px; }
+.perf { width: 100%; border-collapse: collapse; } .perf td, .perf th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); } .perf th { color: var(--muted); font-weight: 600; }

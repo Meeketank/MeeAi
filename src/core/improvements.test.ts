@@ -142,6 +142,15 @@ describe('5. numbered marks', () => {
     await s.say('click 2'); await done(s)
     expect(b.calls).toContain('click:130,12,left,false')
   })
+  it('judges the real control behind a number, so "click 2" cannot skip the delete check', async () => {
+    const b = new MockBridge(); b.controls = [ctl('Open', 'button', 0, 0), ctl('Delete all', 'button', 100, 0)]
+    const asked: string[] = []
+    const s = session(b, { confirm: async (q) => (asked.push(q), false) })
+    await s.say('show numbers'); await done(s)
+    await s.say('click 2'); await done(s)
+    expect(asked.length).toBe(1)
+    expect(b.calls.some((c) => c.startsWith('click:'))).toBe(false)
+  })
   it('parses number commands', () => {
     expect(parse('double click 12').actions[0]).toMatchObject({ kind: 'click', double: true, target: { mark: 12 } })
     expect(parse('7').actions[0]).toMatchObject({ kind: 'click', target: { mark: 7 } })

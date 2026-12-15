@@ -277,7 +277,7 @@ export class Session {
     const t0 = now()
     let screen = await b.screen()
     const readMs = now() - t0
-    const verdict = this.verdictFor(a, screen)
+    let verdict = this.verdictFor(a, screen)
     const m: StepMetric = { kind: a.kind, readMs, findMs: 0, actMs: 0, settleMs: 0, outcome: 'skipped' }
 
     if (verdict.risk === 'blocked') {
@@ -301,6 +301,18 @@ export class Session {
         if (!target && tries === 1) { await b.scroll(3); screen = (await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)).screen; target = await this.find(a, screen) }
       }
       m.findMs = now() - f0
+      // Judge the control that will really be clicked, not the words used to ask for it ("click 2").
+      if (target?.control && target.control.name !== a.target.name) {
+        const real = this.verdictFor({ ...a, target: { ...a.target, name: target.control.name } }, screen)
+        const rank = { safe: 0, confirm: 1, blocked: 2 }
+        if (rank[real.risk] > rank[verdict.risk]) verdict = real
+        if (verdict.risk === 'blocked') {
+          this.note('blocked', `Skipped: ${describe(a)} ("${target.control.name}"). ${verdict.reason}`)
+          this.queue = []
+          this.stopped = true
+          return this.metric({ ...m, outcome: 'refused' })
+        }
+      }
       if (!target) {
         this.note('warn', `I could not find "${a.target.name ?? a.target.mark}" on screen. Say "show numbers" and pick one, or point me to it.`)
         this.queue = []

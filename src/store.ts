@@ -1,8 +1,10 @@
 import { DEFAULT_TRUST, type TrustMap } from './core/trust'
 import type { Playbook } from './core/playbooks'
 import type { LogEntry } from './core/types'
+import type { AppMemory } from './core/memory'
+import type { StepMetric } from './core/session'
 
-export interface HistoryItem { id: string; task: string; at: number; log: LogEntry[] }
+export interface HistoryItem { id: string; task: string; at: number; log: LogEntry[]; metrics?: StepMetric[] }
 
 export interface Settings {
   onboarded: boolean
@@ -23,6 +25,10 @@ export interface Settings {
   noteColor: string
   noteBackground: string
   noteSize: number
+  /** Learned controls per program. Only names, roles and rough positions. */
+  memory: AppMemory
+  /** Act on finished parts of a spoken sentence before it ends. */
+  actWhileSpeaking: boolean
 }
 
 export const DEFAULTS: Settings = {
@@ -43,6 +49,8 @@ export const DEFAULTS: Settings = {
   noteColor: '#ffffff',
   noteBackground: '#6d5ae6',
   noteSize: 16,
+  memory: {},
+  actWhileSpeaking: true,
 }
 
 const KEY = 'meeai.settings.v1'

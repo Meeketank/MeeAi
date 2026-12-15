@@ -1,4 +1,3 @@
-import { isStopWord } from './parser'
 
 /** 16-bit mono WAV, the format whisper.cpp expects. */
 export function encodeWav(samples: Float32Array, rate = 16000): Uint8Array {
@@ -59,7 +58,8 @@ async function transcribe(url: string, audio: Float32Array): Promise<string> {
 
 /**
  * Always-listening microphone. Speech is cut into sentences by the detector. While a sentence is
- * still being spoken, a rolling snapshot is checked so "stop" is heard within about a second.
+ * still being spoken, a rolling snapshot is transcribed about every second, so "stop" is heard quickly
+ * and finished clauses can be acted on before the sentence ends.
  */
 export class VoiceListener {
   private ctx?: AudioContext
@@ -121,8 +121,8 @@ export class VoiceListener {
     if (this.busy || !this.vad.speaking) return
     this.busy = true
     try {
-      const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 4))
-      if (t && isStopWord(t)) this.o.onText(t, false)
+      const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12))
+      if (t) this.o.onText(t, false)
     } catch { /* partials are best effort */ } finally { this.busy = false }
   }
 

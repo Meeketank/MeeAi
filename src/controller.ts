@@ -1,4 +1,5 @@
-import { Session } from './core/session'
+import { Session, type StepMetric } from './core/session'
+import { ClauseCommitter } from './core/stream'
 import { parseRules, notes } from './core/rules'
 import { localPlanner } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
@@ -11,6 +12,7 @@ import { effectiveTrust, settings, update } from './store'
 export type Mode = 'do' | 'preview' | 'teach'
 export interface Ask { id: number; question: string }
 export interface Lesson { step: string; n: number; total: number }
+export interface Choice { question: string; options: string[] }
 
 type Fn = () => void
 const subs = new Set<Fn>()
@@ -23,6 +25,9 @@ export const view = {
   log: [] as LogEntry[],
   ask: null as Ask | null,
   lesson: null as Lesson | null,
+  choice: null as Choice | null,
+  metrics: [] as StepMetric[],
+  heard: '',
   listening: false,
   level: 0,
   voiceError: '',
@@ -33,6 +38,7 @@ let session: Session | null = null
 let askId = 0
 let askResolve: ((ok: boolean) => void) | null = null
 let lessonResolve: ((ok: boolean) => void) | null = null
+let choiceResolve: ((i: number) => void) | null = null
 const busy = () => !!session && ['running', 'waiting', 'paused'].includes(session.state)
 
 function publish() {
@@ -47,6 +53,14 @@ function build(): Session {
     trust: effectiveTrust,
     pace: () => settings().pace,
     plan: (t, screen) => localPlanner(settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
+    memory: { get: () => settings().memory, set: (m) => update({ memory: m }) },
+    choose: (question, options) => new Promise<number>((res) => {
+      view.choice = { question, options }
+      choiceResolve = res
+      publish()
+      if (inTauri()) void cmd.showMain()
+    }),
+    onMetric: (m) => { view.metrics = [...view.metrics, m] },
     confirm: (question) => new Promise<boolean>((res) => {
       view.ask = { id: ++askId, question }
       askResolve = res
@@ -69,8 +83,9 @@ function build(): Session {
 function finish() {
   view.ask = null
   view.lesson = null
+  view.choice = null
   if (view.log.length) {
-    const item = { id: String(Date.now()), task: view.task, at: Date.now(), log: view.log.slice(-200) }
+    const item = { id: String(Date.now()), task: view.task, at: Date.now(), log: view.log.slice(-200), metrics: view.metrics.slice(-200) }
     update({ history: [item, ...settings().history].slice(0, 40) })
   }
 }
@@ -79,6 +94,13 @@ export function answer(ok: boolean) {
   askResolve?.(ok)
   askResolve = null
   view.ask = null
+  publish()
+}
+
+export function pick(i: number) {
+  choiceResolve?.(i)
+  choiceResolve = null
+  view.choice = null
   publish()
 }
 
@@ -100,6 +122,7 @@ export async function run(text: string, mode: Mode = 'do', playbookId?: string) 
   session = build()
   view.task = t
   view.log = []
+  view.metrics = []
   view.state = 'running'
   publish()
   if (mode === 'preview') await session.preview(sentence)
@@ -117,7 +140,10 @@ export function stop() {
   session?.stop('Stopped by you.')
   askResolve?.(false)
   lessonResolve?.(false)
+  choiceResolve?.(-1)
   askResolve = lessonResolve = null
+  choiceResolve = null
+  view.choice = null
   view.ask = null
   view.lesson = null
   publish()
@@ -128,6 +154,7 @@ export const resume = () => { session?.resume(); publish() }
 export function forget() { view.log = []; view.task = ''; view.lastReceipt = ''; changed() }
 
 let voice: VoiceListener | null = null
+const committer = new ClauseCommitter()
 export async function setListening(on: boolean) {
   view.voiceError = ''
   if (!on) { voice?.stop(); view.listening = false; view.level = 0; changed(); return }
@@ -136,8 +163,17 @@ export async function setListening(on: boolean) {
     onLevel: (l) => { view.level = l; changed() },
     onError: (m) => { view.voiceError = m; view.listening = false; changed() },
     onText: (text, final) => {
-      if (!final) { if (isStopWord(text)) stop(); return }
-      void run(text)
+      view.heard = text
+      if (!final) {
+        if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
+        // Start on the finished parts of the sentence while the person is still talking.
+        if (settings().actWhileSpeaking) for (const clause of committer.push(text)) void run(clause)
+        changed()
+        return
+      }
+      const rest = settings().actWhileSpeaking ? committer.final(text) : text
+      if (rest) void run(rest)
+      changed()
     },
   })
   await voice.start()

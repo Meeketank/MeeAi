@@ -21,3 +21,14 @@ bus.on<Note>('annotate', ({ x, y, label }) => {
   document.body.replaceChildren(ring, tag)
 })
 bus.on('clear', () => document.body.replaceChildren())
+
+bus.on<Note[]>('marks', (marks) => {
+  const s = load()
+  document.body.replaceChildren(...marks.map((m) => {
+    const b = document.createElement('div')
+    b.className = 'mark'
+    b.textContent = m.label
+    Object.assign(b.style, { left: `${m.x / scale - 13}px`, top: `${m.y / scale - 11}px`, background: s.noteBackground, color: s.noteColor })
+    return b
+  }))
+})
