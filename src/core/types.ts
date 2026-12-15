@@ -70,6 +70,10 @@ export interface Bridge {
   /** Reads text from pixels when an app exposes no controls. */
   ocr(): Promise<Control[]>
   openApp(app: string): Promise<void>
+  /** Every app in the Start menu or on the desktop. Optional: without it apps open by name only. */
+  apps?(refresh?: boolean): Promise<{ name: string; target: string; from: string }[]>
+  /** Starts an app from apps() by its target. */
+  launch?(target: string): Promise<void>
   click(x: number, y: number, button: Button, double: boolean): Promise<void>
   drag(x1: number, y1: number, x2: number, y2: number): Promise<void>
   typeText(text: string): Promise<void>

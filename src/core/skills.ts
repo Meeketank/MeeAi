@@ -2,8 +2,8 @@ import type { Playbook } from './playbooks'
 
 /** What MeeAi can do offline, per app. Every example must parse fully (see skills.test.ts). */
 export const SKILLS: { app: string; about: string; examples: string[] }[] = [
-  { app: 'Windows', about: 'Apps, windows, keys, mouse and the clipboard.', examples: [
-    'open notepad', 'switch to excel', 'close notepad', 'maximize window', 'show desktop', 'copy', 'paste', 'undo',
+  { app: 'Windows', about: 'Any app on your PC by its name, plus windows, keys, mouse and the clipboard.', examples: [
+    'open notepad', 'open spotify', 'open whatsapp', 'switch to excel', 'close notepad', 'maximize window', 'show desktop', 'copy', 'paste', 'undo',
     'press ctrl+shift+esc', 'scroll down', 'show numbers', 'click 3', 'where is Save', 'drag "Report" to "Archive"'] },
   { app: 'Browser', about: 'Tabs, pages and searching inside them.', examples: [
     'find tab youtube', 'search in page price', 'search youtube for lofi music', 'search google for weather today',

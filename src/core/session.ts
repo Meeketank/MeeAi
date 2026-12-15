@@ -1,3 +1,4 @@
+import { direct, findApp } from './apps'
 import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdict } from './types'
 import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
@@ -272,6 +273,21 @@ export class Session {
     return { ...centre(res.best), control: res.best }
   }
 
+  /** Opens any app the person has: looked up in the Start menu and on the desktop by name. */
+  private async open(app: string) {
+    const b = this.o.bridge
+    if (direct(app) || !b.apps || !b.launch) return b.openApp(app)
+    const { best, ambiguous } = findApp(app, await b.apps())
+    let pick = best
+    if (ambiguous.length > 1 && this.o.choose) {
+      const i = await this.o.choose(`Which app did you mean by "${app}"?`, ambiguous.map((x) => x.name))
+      pick = ambiguous[i] ?? best
+    }
+    if (!pick) return b.openApp(app)
+    this.note('info', `Starting ${pick.name}${pick.from === 'desktop' ? ' from the desktop' : ''}.`)
+    await b.launch(pick.target)
+  }
+
   private async step(a: Action) {
     const b = this.o.bridge
     const t0 = now()
@@ -337,7 +353,7 @@ export class Session {
 
     const a0 = now()
     switch (a.kind) {
-      case 'open': await b.openApp(a.app); break
+      case 'open': await this.open(a.app); break
       case 'click':
         await b.annotate(target!.x, target!.y, a.target.name ?? '')
         await b.click(target!.x, target!.y, a.button ?? 'left', !!a.double)

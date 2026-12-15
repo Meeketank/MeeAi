@@ -9,6 +9,8 @@ class TauriBridge implements Bridge {
   screen() { return invoke<ScreenInfo>('screen_info') }
   ocr() { return invoke<Control[]>('ocr_screen') }
   openApp(app: string) { return invoke<void>('open_app', { app }) }
+  apps(refresh = false) { return invoke<{ name: string; target: string; from: string }[]>('list_apps', { refresh }) }
+  launch(target: string) { return invoke<void>('launch_app', { target }) }
   click(x: number, y: number, button: Button, double: boolean) { return invoke<void>('click', { x, y, button, double }) }
   drag(x1: number, y1: number, x2: number, y2: number) { return invoke<void>('drag', { x1, y1, x2, y2 }) }
   typeText(text: string) { return invoke<void>('type_text', { text }) }

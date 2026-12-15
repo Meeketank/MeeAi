@@ -19,6 +19,14 @@ export class MockBridge implements Bridge {
   async screen(): Promise<ScreenInfo> { return { windowTitle: this.title, process: this.process, controls: this.controls.map((c) => ({ ...c })) } }
   ocrLines: Control[] = []
   async ocr() { return this.ocrLines }
+  installed = [
+    { name: 'Spotify', target: 'shell:AppsFolder\\Spotify!App', from: 'start' },
+    { name: 'Word', target: 'shell:AppsFolder\\Microsoft.Office.WINWORD.EXE.15', from: 'start' },
+    { name: 'WordPad', target: 'shell:AppsFolder\\WordPad', from: 'start' },
+    { name: 'Tally Prime', target: 'C:\\Users\\Public\\Desktop\\Tally Prime.lnk', from: 'desktop' },
+  ]
+  async apps() { return this.installed }
+  async launch(t: string) { this.calls.push(`launch:${t}`); const a = this.installed.find((x) => x.target === t)!; this.process = a.name.toLowerCase(); this.title = a.name }
   async openApp(a: string) { this.calls.push(`open:${a}`); this.process = a; this.title = `Untitled - ${a}` }
   async click(x: number, y: number, b: string, d: boolean) {
     this.calls.push(`click:${x},${y},${b},${d}`)

@@ -46,6 +46,7 @@ Honest status of every capability, as of version 0.1.0.
 | Mouse: glide, click, double, right, scroll | Built | SendInput |
 | Keyboard: text (Unicode), shortcuts, F-keys, arrows | Built | |
 | Drag and drop | Built | `drag "A" to "B"` |
+| Open any installed app by name (Start menu, Store apps, desktop shortcuts), with typo tolerance and a question when two fit | Built | Get-StartApps plus a desktop scan; only listed apps can be launched |
 | Window switching | Built | |
 | Verified steps (checked, not confirmed, failed) | Built | Improvement 1 |
 | Recovery: wait, look again, scroll, OCR, then ask | Built | Bounded: 6 retries per task |

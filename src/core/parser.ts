@@ -8,7 +8,7 @@ export interface Parsed {
   unknown: string[]
 }
 
-const APP_ALIASES: Record<string, string> = {
+export const APP_ALIASES: Record<string, string> = {
   excel: 'excel', word: 'winword', powerpoint: 'powerpnt', notepad: 'notepad', calculator: 'calc',
   calc: 'calc', paint: 'mspaint', chrome: 'chrome', edge: 'msedge', firefox: 'firefox',
   explorer: 'explorer', 'file explorer': 'explorer', files: 'explorer', terminal: 'wt',
