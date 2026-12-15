@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MeeAi: a private AI that uses your Windows PC for you</title>
+  <meta name="description" content="MeeAi sees your screen, listens, and operates your Windows PC while you supervise. It runs fully on your machine, with no cloud and no API key." />
+  <meta property="og:title" content="MeeAi: your PC, on your voice" />
+  <meta property="og:description" content="A local, supervised computer-control assistant for Windows. Tray app, global hotkey, voice, on-screen guidance." />
+  <meta name="theme-color" content="#07080f" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/site.css" />
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><span class="logo"></span>MeeAi</a>
+    <nav>
+      <a href="#features">Features</a><a href="#safety">Safety</a><a href="#local">Runs locally</a><a href="#faq">FAQ</a>
+      <a class="btn small" href="#download">Download</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="orb"><i></i><i></i><i></i></div>
+      <p class="eyebrow">For Windows 10 and 11</p>
+      <h1>Your PC, on your voice.</h1>
+      <p class="lead">MeeAi lives in your tray. Say what you want, and it reads the screen, moves the pointer, types, and points things out while you watch. It works on your machine, with no cloud and no API key.</p>
+      <div class="cta">
+        <a id="dl" class="btn primary big" href="#download">Download for Windows</a>
+        <a class="btn big" href="#features">See what it can do</a>
+      </div>
+      <p class="fine" id="dlinfo">Free. Installer for Windows 10 and 11, 64-bit.</p>
+      <div class="mock" aria-hidden="true">
+        <div class="mockbar"><span class="orbmini"></span><span class="typing">open excel, then find the monthly report</span><kbd>Ctrl+Alt+Space</kbd></div>
+        <div class="mockrow"><i class="d a"></i>Open Excel</div>
+        <div class="mockrow"><i class="d a"></i>Click "Monthly report.xlsx"</div>
+        <div class="mockrow ask"><i class="d q"></i>Asks first: "Delete" removes data. Allow?</div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Everything a computer-control assistant should do</h2>
+      <p class="sub">Built from the ground up around supervision. Each card is a real part of the app.</p>
+      <div class="grid">
+        <article><h3>Screen understanding</h3><p>Reads every button, field, menu and table through Windows UI Automation, and falls back to Windows OCR for apps that expose nothing.</p></article>
+        <article><h3>Voice with interruption</h3><p>Always-listening local speech recognition. It starts on the first part of a sentence, and saying "stop" halts it within about a second.</p></article>
+        <article><h3>Mouse and keyboard</h3><p>Clicks, double-clicks, right-clicks, scrolling, typing, shortcuts. The pointer glides so you can see it and grab it.</p></article>
+        <article><h3>Multi-step tasks</h3><p>"Open Notepad, then type a note, then save it." Chain steps in plain English, and correct it mid-run.</p></article>
+        <article><h3>On-screen annotations</h3><p>Circles and notes drawn over any app. Choose the colours and size.</p></article>
+        <article><h3>Teach me mode</h3><p>It points at each control in turn and waits for you to do it yourself. Learn any program by doing.</p></article>
+        <article><h3>Preview first</h3><p>A ghost run shows every step on screen and in a list without touching anything.</p></article>
+        <article><h3>Playbooks</h3><p>Save a routine once, with blanks like {month}. Run it by name, by voice or from the tray.</p></article>
+        <article><h3>Your own rules</h3><p>Write rules in plain English: "Ask before deleting anything", "Never send an email without my approval".</p></article>
+        <article><h3>Trust per program</h3><p>Normal, ask before every step, or hands-off. Password managers start hands-off.</p></article>
+        <article><h3>Receipts</h3><p>A plain record of what was done, asked and refused. Screen contents are never saved.</p></article>
+        <article><h3>Lives in the background</h3><p>Tray icon, global hotkeys, starts quietly with Windows if you want it to.</p></article>
+      </div>
+    </section>
+
+    <section id="safety" class="band">
+      <h2>You stay in charge</h2>
+      <div class="cols">
+        <ul class="ticks">
+          <li>Touch the mouse or keyboard and it pauses instantly.</li>
+          <li>A visible Stop button, a tray command and <kbd>Ctrl+Alt+X</kbd> always work.</li>
+          <li>It asks before deleting, sending, paying, ordering, or anything irreversible.</li>
+          <li>It never types into password fields and stays away from login and banking screens.</li>
+        </ul>
+        <p class="note">These guard rails are part of the program. Your own rules can make them stricter and can never switch them off.</p>
+      </div>
+    </section>
+
+    <section id="local">
+      <h2>Runs on your PC, not in a cloud</h2>
+      <div class="grid two">
+        <article><h3>What is built in</h3><p>Screen reading, mouse and keyboard control, the safety layer, the tray and hotkeys. No model and no internet needed.</p></article>
+        <article><h3>What you can add</h3><p>A small local language model (llama.cpp) for free-form requests, and local speech recognition (whisper.cpp) for voice. You pick the files. Nothing is downloaded for you.</p></article>
+        <article class="warn"><h3>Honest limits</h3><p>Small local models are weaker than the largest cloud ones. Complicated tasks need shorter steps, and Preview first is a good habit. Screen understanding is text and controls, not pictures or charts.</p></article>
+        <article><h3>Nothing phones home</h3><p>No account, no analytics, no background updates. The language model address must be on your own PC or MeeAi refuses it.</p></article>
+      </div>
+    </section>
+
+    <section id="download" class="band center">
+      <h2>Get MeeAi</h2>
+      <p class="sub">Windows 10 or 11, 64-bit. The installer places MeeAi in your tray.</p>
+      <a id="dl2" class="btn primary big" href="#">Download MeeAi-Setup.exe</a>
+      <p class="fine" id="dlinfo2"></p>
+      <ol class="steps">
+        <li>Run the installer. Windows may show a SmartScreen notice because the app is new. Choose More info, then Run anyway.</li>
+        <li>Take the short welcome tour.</li>
+        <li>Press <kbd>Ctrl+Alt+Space</kbd> anywhere and tell it what to do.</li>
+      </ol>
+    </section>
+
+    <section id="faq">
+      <h2>Questions</h2>
+      <details><summary>Does it need an API key or internet?</summary><p>No. It runs locally. Internet is only used by the programs you ask it to operate, such as a browser.</p></details>
+      <details><summary>Will it click things without asking?</summary><p>It acts on safe steps and asks before anything that deletes, sends, pays or cannot be undone. Preview mode never acts at all.</p></details>
+      <details><summary>Can it control programs running as administrator?</summary><p>Windows blocks input into elevated programs from normal ones. Run MeeAi as administrator if you need that.</p></details>
+      <details><summary>Does it work on Mac or Linux?</summary><p>Not yet. This version is for Windows only.</p></details>
+    </section>
+  </main>
+
+  <footer><span class="brand"><span class="logo"></span>MeeAi</span><span>Made by Meeket. Works offline.</span></footer>
+  <script src="/config.js"></script>
+  <script src="/site.js"></script>
+</body>
+</html>
