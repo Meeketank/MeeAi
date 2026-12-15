@@ -35,3 +35,20 @@ fn native_paths_answer_in_time() {
     }
     within("open_app link", 10, || native::open_app("ms-settings:about")).expect("ms-settings");
 }
+
+/// The offline voice path end to end: Windows' own voice says a sentence into a wav, the helper hears it.
+#[test]
+fn offline_speech_hears_a_sentence() {
+    let wav = std::env::temp_dir().join("meeai-voice.wav");
+    let say = format!("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{}'); $s.Speak('open notepad'); $s.Dispose()", wav.display());
+    let ok = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &say]).status().map(|s| s.success()).unwrap_or(false);
+    if !ok { println!("no speech synthesizer here, skipped"); return }
+    let mut c = crate::speech::imp::offline_command("en-US");
+    c.env("MEEAI_WAV", &wav);
+    let out = within("offline speech", 60, move || c.output()).expect("helper");
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    println!("  helper said: {text:?}");
+    if text.contains("No offline speech recognizer") { println!("  no recognizer on this machine, skipped"); return }
+    assert!(text.starts_with("R|"), "helper did not start: {text}");
+    assert!(text.to_lowercase().contains("note"), "helper did not hear the sentence: {text}");
+}

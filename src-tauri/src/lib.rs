@@ -37,6 +37,14 @@ async fn focus_window(query: String) -> Result<String, String> { blocking(move |
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
 #[tauri::command]
 fn app_build() -> u32 { update::this_build() }
+/// End-to-end check in CI: the task to run, from MEEAI_SELFTEST.
+#[tauri::command]
+fn selftest() -> Option<String> { std::env::var("MEEAI_SELFTEST").ok() }
+#[tauri::command]
+fn selftest_done(app: tauri::AppHandle, report: String) {
+    if let Ok(p) = std::env::var("MEEAI_SELFTEST_OUT") { let _ = std::fs::write(p, report); }
+    app.exit(0);
+}
 #[tauri::command]
 async fn update_check() -> Result<Option<update::Update>, String> { blocking(update::check).await? }
 /// Downloads and checks the installer, starts it, and closes MeeAi so the installer can replace it.
@@ -243,7 +251,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
-            app_build, update_check, update_install, speech::speech_start, speech::speech_stop, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
+            app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(|app| {
             let h = app.handle();

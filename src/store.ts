@@ -21,6 +21,8 @@ export interface Settings {
   /** Pause between steps in ms. Lower is faster. */
   pace: number
   speakReplies: boolean
+  /** Say short status aloud while working ("Opening Word", "One moment"). */
+  speakStatus: boolean
   hearAlways: boolean
   noteColor: string
   noteBackground: string
@@ -54,6 +56,7 @@ export const DEFAULTS: Settings = {
   sttArgs: '',
   pace: 100,
   speakReplies: false,
+  speakStatus: true,
   hearAlways: false,
   noteColor: '#ffffff',
   noteBackground: '#6d5ae6',

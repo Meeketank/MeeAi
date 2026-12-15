@@ -85,7 +85,7 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .points li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
 .dots { display: flex; gap: 7px; justify-content: center; margin: 14px 0; } .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .dots i.on { background: var(--cyan); width: 22px; border-radius: 8px; }
 
-.bar-body { background: transparent; overflow: hidden; }
+html:has(> body.bar-body), .bar-body { background: transparent !important; overflow: hidden; }
 #bar { padding: 14px; }
 /* Glass capsule: the window itself is acrylic, the capsule adds tint, light edge and depth. */
 .bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; border-radius: 30px;
@@ -144,3 +144,6 @@ textarea { resize: vertical; font-family: Consolas, monospace; font-size: 13px; 
 .updatebar .porb { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(from var(--a, 0deg), #6ee7ff, #a78bfa, #f472b6, #6ee7ff); animation: turn 3s linear infinite; }
 @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes turn { to { --a: 360deg; } }
+.bar-btn.hot { background: linear-gradient(135deg, #6ee7ff, #a78bfa); color: #0b0d1a; box-shadow: 0 0 18px rgba(110,231,255,.55); }
+.bar-fix { margin: 8px 14px 0; padding: 10px 14px; border-radius: 14px; background: rgba(251,191,36,.14); color: #fde68a; display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.bar-fix.hidden { display: none; } .bar-fix span { flex: 1; }

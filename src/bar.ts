@@ -23,21 +23,20 @@ input.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') void cmd.hideBar()
 })
 
-// Hold the mic (or the orb) to talk; release to send. The main window does the listening.
-const mic = h('button', { class: 'bar-btn', title: t('Hold to talk') }, icon('mic'))
-for (const el of [mic, orb] as HTMLElement[]) {
-  el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); void bus.emit('meeai://ptt', { down: true }) })
-  el.addEventListener('pointerup', () => void bus.emit('meeai://ptt', { down: false }))
-}
+// Tap the mic or the orb to start listening, tap again to stop (same as Ctrl+Alt+Space). The main window listens.
+const mic = h('button', { class: 'bar-btn', title: t('Talk (Ctrl+Alt+Space)') }, icon('mic'))
+for (const el of [mic, orb] as HTMLElement[]) el.addEventListener('click', () => void bus.emit('meeai://listen-toggle'))
+const fix = h('div', { class: 'bar-fix hidden' })
 
 root.append(
   h('div', { class: 'bar' },
     orb,
     h('div', { class: 'bar-mid' }, input, heard),
     mic,
-    h('button', { class: 'bar-btn stop', title: t('Stop everything'), onclick: () => void cmd.stopAll() }, icon('stop')),
+    h('button', { class: 'bar-btn stop', title: t('Stop everything'), onclick: () => { void cmd.stopAll(); void cmd.hideBar() } }, icon('stop')),
   ),
   h('div', { class: 'bar-foot' }, status, h('span', { class: 'bar-hint' }, t('Enter to run, Shift+Enter to preview, Esc to close'))),
+  fix,
   ask,
 )
 
@@ -45,10 +44,18 @@ bus.on('bar-focus', () => { input.focus(); input.select() })
 window.addEventListener('focus', () => input.focus())
 bus.on<{ level: number }>('aura-level', ({ level }) => orb.style.setProperty('--lvl', level.toFixed(2)))
 
-bus.on<{ state: string; last: string; ask: Ask | null; listening: boolean; holding: boolean; heard: string }>('meeai://state', (s) => {
+let autoHide = 0
+bus.on<{ state: string; last: string; ask: Ask | null; listening: boolean; holding: boolean; heard: string; voiceError?: string; fix?: string }>('meeai://state', (s) => {
   const mode = s.state === 'waiting' ? 'asking' : ['running', 'paused'].includes(s.state) ? 'acting' : s.holding || s.listening ? 'listening' : 'idle'
   orb.className = `siri ${mode}`
-  const talking = s.holding
+  mic.classList.toggle('hot', s.listening)
+  // A voice problem says what to change and opens the right Windows page.
+  fix.classList.toggle('hidden', !s.voiceError)
+  fix.replaceChildren(...(s.voiceError ? [h('span', {}, s.voiceError), s.fix ? h('button', { class: 'btn small', onclick: () => void bus.emit('meeai://command', { text: `open ${s.fix}`, mode: 'do' }) }, t('Open settings')) : null].filter(Boolean) as HTMLElement[] : []))
+  // Finished and not listening: the bar gets out of the way unless you are typing in it.
+  clearTimeout(autoHide)
+  if (['done', 'stopped', 'failed'].includes(s.state) && !s.listening && !s.voiceError && !input.value) autoHide = window.setTimeout(() => void cmd.hideBar(), 2500)
+  const talking = s.holding || s.listening
   input.classList.toggle('hidden', talking)
   heard.classList.toggle('hidden', !talking)
   heard.textContent = s.heard || t('Listening')

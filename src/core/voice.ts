@@ -163,9 +163,11 @@ export function speak(text: string) {
   if (!synth) return
   const u = new SpeechSynthesisUtterance(text)
   const lang = /[\u0900-\u097F]/.test(text) ? 'hi' : 'en'
-  const local = synth.getVoices().find((v) => v.localService && v.lang.startsWith(lang))
-  if (!local) return
-  u.voice = local
+  const voices = synth.getVoices()
+  const local = voices.find((v) => v.localService && v.lang.startsWith(lang))
+  // Voices load late on first use; an empty list means the default (installed) voice will speak.
+  if (voices.length && !local) return
+  if (local) u.voice = local; else u.lang = lang === 'hi' ? 'hi-IN' : 'en-US'
   u.rate = 1.05
   synth.cancel()
   synth.speak(u)

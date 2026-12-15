@@ -37,6 +37,8 @@ export const view = {
   listening: false,
   level: 0,
   voiceError: '',
+  /** Windows Settings page that fixes voiceError. */
+  voiceFix: '',
   lastReceipt: '',
   /** A newer build on GitHub, offered on Home. updating: the installer is downloading. */
   update: null as { latest: number; url: string; sha_url: string } | null,
@@ -51,7 +53,7 @@ let choiceResolve: ((i: number) => void) | null = null
 const busy = () => !!session && ['running', 'waiting', 'paused'].includes(session.state)
 
 function publish() {
-  void bus.emit('meeai://state', { state: view.state, task: view.task, last: view.log.at(-1)?.text ?? '', ask: view.ask, listening: view.listening, holding: view.holding, heard: view.heard })
+  void bus.emit('meeai://state', { state: view.state, task: view.task, last: view.log.at(-1)?.text ?? '', ask: view.ask, listening: view.listening, holding: view.holding, heard: view.heard, voiceError: view.voiceError, fix: view.voiceFix })
   syncAura()
   changed()
 }
@@ -84,7 +86,8 @@ function build(): Session {
   return new Session({
     bridge,
     rules: () => parseRules(settings().rules),
-    speak: (text) => speak(text),
+    speak: (text) => say(text),
+    narrate: (text) => { caption(text, 'me'); if (settings().speakStatus) say(text) },
     trust: effectiveTrust,
     pace: () => settings().pace,
     plan: (t, screen) => localPlanner(settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
@@ -104,13 +107,15 @@ function build(): Session {
     }),
     onState: (s) => {
       view.state = s
+      if (s === 'done' && settings().speakStatus) say('Done.')
+      if (s === 'failed' && settings().speakStatus) say(view.log.filter((e) => e.level === 'warn').at(-1)?.text.split('. ')[0] ?? 'That did not work.')
       if (['done', 'stopped', 'failed'].includes(s)) finish()
       publish()
     },
     onLog: (e) => {
       view.log = [...view.log, e]
       if (['action', 'verified', 'unverified', 'confirm', 'blocked', 'warn'].includes(e.level)) caption(e.text.split('. ')[0], 'me')
-      if (settings().speakReplies && (e.level === 'warn' || e.level === 'blocked' || e.level === 'confirm')) speak(e.text)
+      if (settings().speakReplies && (e.level === 'warn' || e.level === 'blocked' || e.level === 'confirm')) say(e.text)
       publish()
     },
   })
@@ -199,8 +204,17 @@ let engine: 'whisper' | 'windows' | null = null
 const committer = new ClauseCommitter()
 let lastWords = 0
 
+/** Speaks, and remembers it so the microphone does not take MeeAi's own voice as a command. */
+let spoken = { text: '', at: 0 }
+function say(text: string) { spoken = { text: text.toLowerCase(), at: Date.now() }; speak(text) }
+const echo = (t: string) => {
+  const w = t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim()
+  return !!w && Date.now() - spoken.at < 4000 + spoken.text.length * 80 && spoken.text.replace(/[^\p{L}\p{N} ]/gu, '').includes(w)
+}
+
 /** One place for what was heard, whichever engine heard it. */
 function heard(text: string, final: boolean) {
+  if (echo(text)) return
   view.heard = text
   caption(text, 'you')
   if (!final) {
@@ -233,7 +247,7 @@ async function whisperUp(): Promise<boolean> {
 const WIN_LANG = { auto: 'auto', en: 'en-IN', hi: 'hi-IN' } as const
 
 export async function setListening(on: boolean) {
-  view.voiceError = ''
+  view.voiceError = ''; view.voiceFix = ''
   if (!on) {
     voice?.stop(); voice = null
     if (engine === 'windows') await invoke('speech_stop').catch(() => {})
@@ -245,7 +259,8 @@ export async function setListening(on: boolean) {
     engine = 'windows'
     view.listening = true; syncAura(); publish()
     try { await invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }) } catch (e) {
-      engine = null; view.listening = false; view.voiceError = String(e); syncAura(); publish()
+      const [msg, page] = String(e).split('|')
+      engine = null; view.listening = false; view.voiceError = msg; view.voiceFix = page ?? ''; syncAura(); publish()
     }
     return
   }
@@ -254,7 +269,7 @@ export async function setListening(on: boolean) {
     sttUrl: () => settings().sttUrl,
     language: () => settings().speechLang,
     onLevel: level,
-    onError: (m) => { view.voiceError = m; view.listening = false; changed() },
+    onError: (m) => { view.voiceError = m; view.voiceFix = /microphone|permission|NotAllowed/i.test(m) ? 'ms-settings:privacy-microphone' : ''; view.listening = false; publish() },
     onText: heard,
   })
   await voice.start()
@@ -264,7 +279,19 @@ export async function setListening(on: boolean) {
 
 void bus.on<{ text: string; final: boolean }>('meeai://speech', (p) => heard(p.text, p.final))
 // Windows ends a session after long silence or a network drop; keep listening until the person stops it.
-void bus.on('meeai://speech-end', () => { if (engine === 'windows' && view.listening) void invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }).catch((e) => { view.voiceError = String(e); void setListening(false) }) })
+// Restarts are capped so a recognizer that keeps dying shows its reason instead of looping.
+let restarts: number[] = []
+void bus.on<{ ok: boolean; error?: string }>('meeai://speech-end', async (p) => {
+  if (engine !== 'windows' || !view.listening) return
+  restarts = [...restarts.filter((t) => Date.now() - t < 30000), Date.now()]
+  const fail = async (e: unknown) => {
+    await setListening(false)
+    const [msg, page] = String(e).split('|'); view.voiceError = msg; view.voiceFix = page ?? 'ms-settings:privacy-speech'; publish()
+  }
+  if (restarts.length > 4) return fail(p?.error || 'Voice keeps stopping. Check the microphone in Windows Settings, Sound.|ms-settings:sound')
+  await invoke('speech_start', { lang: WIN_LANG[settings().speechLang] }).catch(fail)
+})
+void bus.on<string>('meeai://speech-engine', (e) => caption(e === 'offline' ? 'Listening (offline Windows voice, English).' : 'Listening.', 'me'))
 
 /** Push to talk from the quick bar or the mic button: listen only while held. */
 let holdStartedMic = false
@@ -309,3 +336,14 @@ void bus.on('meeai://listen-toggle', () => void setListening(!view.listening))
 void bus.on('meeai://stop', () => stop())
 void bus.on<{ text: string; mode?: Mode }>('meeai://command', (p) => void run(p.text, p.mode ?? 'do'))
 void bus.on<{ ok: boolean }>('meeai://answer', (p) => answer(p.ok))
+
+/** CI runs the installed exe with MEEAI_SELFTEST set: do that task for real, report how it ended, quit. */
+export async function selfTest() {
+  const task = await invoke<string | null>('selftest').catch(() => null)
+  if (!task) return
+  await new Promise((r) => setTimeout(r, 2000))
+  void run(task)
+  const t0 = Date.now()
+  while (Date.now() - t0 < 120000 && !(view.task && ['done', 'stopped', 'failed'].includes(view.state))) await new Promise((r) => setTimeout(r, 250))
+  await invoke('selftest_done', { report: JSON.stringify({ state: view.state, task: view.task, log: view.log, metrics: view.metrics }) })
+}

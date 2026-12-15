@@ -1,4 +1,4 @@
-import { direct, findApp } from './apps'
+import { direct, findApp, spokenNames } from './apps'
 import { screenFallback } from './general'
 import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdict } from './types'
 import { assess, describe } from './safety'
@@ -31,6 +31,8 @@ export interface SessionOptions {
   pace?: () => number
   /** Reads text aloud ("read this"). */
   speak?: (text: string) => void
+  /** Short spoken and shown status while working: "Opening Word", "One moment, it's loading". */
+  narrate?: (text: string) => void
   settle?: SettleOptions
   onState?: (s: SessionState) => void
   onLog?: (e: LogEntry) => void
@@ -62,6 +64,9 @@ export class Session {
     this.state = s
     this.o.onState?.(s)
   }
+
+  /** Status the person sees in the log and hears: "Opening Word". */
+  private tell(text: string) { this.note('info', text); this.o.narrate?.(text) }
 
   private note(level: LogEntry['level'], text: string) {
     const e = { at: Date.now(), level, text }
@@ -280,6 +285,7 @@ export class Session {
   /** Opens any app the person has: looked up in the Start menu and on the desktop by name. */
   private async open(app: string) {
     const b = this.o.bridge
+    this.tell(`Opening ${app}`)
     if (direct(app) || !b.apps || !b.launch) return b.openApp(app)
     let found = findApp(app, await b.apps())
     // Installed since the list was read: look again once.
@@ -290,9 +296,23 @@ export class Session {
       const i = await this.o.choose(`Which app did you mean by "${app}"?`, ambiguous.map((x) => x.name))
       pick = ambiguous[i] ?? best
     }
-    if (!pick) return b.openApp(app)
+    if (!pick) { await b.openApp(app); return this.bringUp(spokenNames(app)) }
     this.note('info', `Starting ${pick.name}${pick.from === 'desktop' ? ' from the desktop' : ''}.`)
     await b.launch(pick.target)
+    await this.bringUp([pick.name, ...spokenNames(app)])
+  }
+
+  /** Big apps take seconds to show a window and Windows may open it behind others: wait for it, then bring it to the front. */
+  private async bringUp(names: string[]) {
+    const want = names.map((n) => n.toLowerCase()).filter((n) => n.length > 1)
+    const t0 = now()
+    let told = false
+    while (!this.stopped && now() - t0 < 25000) {
+      if (!told && now() - t0 > 3000) { told = true; this.tell("One moment, it's loading.") }
+      const w = (await this.o.bridge.windows().catch(() => [])).find((x) => want.some((n) => x.process.toLowerCase().includes(n) || x.title.toLowerCase().includes(n)))
+      if (w) { await this.o.bridge.focus(w.title).catch(() => {}); return }
+      await sleep(400)
+    }
   }
 
   private async step(a: Action) {
@@ -316,6 +336,7 @@ export class Session {
       const f0 = now()
       target = await this.find(a, screen)
       // Not there yet: the screen may still be loading, or the control may be below the fold.
+      if (!target) this.tell('Let me check the screen.')
       for (let tries = 0; !target && tries < 2 && this.retries < (this.o.retryBudget ?? 6) && !this.stopped; tries++) {
         this.retries++
         const s = await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
@@ -412,6 +433,7 @@ export class Session {
       }
       case 'say': this.note('info', a.text); this.o.speak?.(a.text); return this.metric(m)
       case 'read': {
+        this.tell('Let me read it.')
         let text = readable(screen)
         if (text.length < 40) { try { text = readable({ ...screen, controls: await b.ocr() }) || text } catch { /* no OCR language installed */ } }
         if (!text) { this.note('warn', 'I found no text to read in this window.'); return this.metric(m) }

@@ -49,6 +49,6 @@ export function commandBox(onRun?: () => void): HTMLElement {
       h('button', { class: 'btn primary', onclick: go }, icon('send'), t('Go')),
       busy() ? h('button', { class: 'btn danger', onclick: stop }, icon('stop'), t('Stop')) : null,
     ),
-    view.voiceError ? h('div', { class: 'cmdsub' }, h('span', { class: 'err' }, view.voiceError)) : null,
+    view.voiceError ? h('div', { class: 'cmdsub' }, h('span', { class: 'err' }, view.voiceError), view.voiceFix ? h('button', { class: 'btn small', onclick: () => void run(`open ${view.voiceFix}`) }, t('Open settings')) : null) : null,
   )
 }

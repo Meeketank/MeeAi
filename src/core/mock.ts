@@ -47,7 +47,7 @@ export class MockBridge implements Bridge {
   async annotate(x: number, y: number, l: string) { this.calls.push(`note:${x},${y},${l}`) }
   async clearAnnotations() { this.calls.push('clear') }
   async marks(m: Mark[]) { this.calls.push(`marks:${m.length}`) }
-  async windows() { return this.openWindows }
+  async windows() { return [{ title: this.title, process: this.process, minimized: false }, ...this.openWindows.filter((w) => w.title !== this.title)] }
   async focus(q: string) {
     const w = this.openWindows.find((x) => x.process === q.toLowerCase() || x.title.toLowerCase().includes(q.toLowerCase()))
     if (!w) throw new Error(`No open window matches "${q}".`)

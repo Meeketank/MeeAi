@@ -36,6 +36,20 @@ jobs:
         env:
           # The app compares this with newer releases to offer updates.
           MEEAI_BUILD: ${{ github.run_number }}
+      # The built app, end to end: hears a task, opens Notepad, types, and checks the screen. Fails the build otherwise.
+      - name: Self-test the built app
+        shell: pwsh
+        run: |
+          $env:MEEAI_SELFTEST = 'open notepad, then type "hello from MeeAi"'
+          $env:MEEAI_SELFTEST_OUT = "$env:RUNNER_TEMP\selftest.json"
+          $p = Start-Process src-tauri/target/release/meeai.exe -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'MeeAi did not finish the self-test in 180 s' }
+          Stop-Process -Name notepad -ErrorAction SilentlyContinue
+          $raw = Get-Content $env:MEEAI_SELFTEST_OUT -Raw
+          $r = $raw | ConvertFrom-Json
+          $r.log | ForEach-Object { "$($_.level): $($_.text)" }
+          $checked = @($r.log | Where-Object level -eq 'verified').Count
+          if ($r.state -ne 'done' -or $checked -lt 1) { throw "self-test ended $($r.state) with $checked checked steps" }
       - name: Give the installer a stable name
         shell: pwsh
         run: |

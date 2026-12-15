@@ -62,6 +62,7 @@ function general(): HTMLElement {
       h('label', { class: 'field' }, 'Text size', (() => { const i = h('input', { type: 'range', min: 12, max: 28, value: s.noteSize }); i.addEventListener('input', () => update({ noteSize: Number(i.value) })); return i })())),
     h('div', { class: 'card' }, h('h3', {}, 'Background and voice'),
       check('Start MeeAi quietly when I sign in to Windows', autostart, (v) => { autostart = v; if (inTauri()) void (v ? enable() : disable()) }),
+      check('Say what I am doing aloud ("Opening Word", "One moment, it is loading")', s.speakStatus, (v) => update({ speakStatus: v })),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
       check('Glow around the screen edge while listening or working', s.aura, (v) => update({ aura: v })),

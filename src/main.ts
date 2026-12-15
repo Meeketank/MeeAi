@@ -2,7 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { h, icon, icons } from './ui/dom'
 import { BRAND } from './core/brand'
 import { inTauri } from './native'
-import { onChange } from './controller'
+import { onChange, selfTest } from './controller'
 import { settings, subscribe, update } from './store'
 import { homeView } from './ui/home'
 import { playbooksView } from './ui/playbooks'
@@ -26,8 +26,13 @@ function nav(id: string) {
   if (id === 'live') id = 'home'
   if (id === 'safety' || id === 'engines' || id === 'activity') { setTab(id); id = 'settings' }
   page = id as Id; draw()
+
 }
 setNav(nav)
+
+// Keeps this hidden window from being frozen while MeeAi works from the tray (with the browser flags in tauri.conf.json).
+void navigator.locks?.request('meeai-awake', () => new Promise(() => {}))
+if (inTauri()) void selfTest()
 
 function titlebar() {
   const win = inTauri() ? getCurrentWindow() : null
