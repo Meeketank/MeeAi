@@ -2,8 +2,8 @@
 //! - llama.cpp's server (official Vulkan build b13343, which also carries the CPU code) reads sentences the
 //!   rules do not know, with the strongest brain the PC runs quickly (all Apache-2.0):
 //!   32 GB of memory or more: Qwen3 30B-A3B Instruct 2507 (30B, only 3B at work per word, so fast on a CPU);
-//!   a graphics card of 4 GB or more: Qwen2.5 7B Instruct on the card; otherwise Qwen2.5 3B Instruct.
-//!   The 3B brain is always installed as the fallback;
+//!   a graphics card of 4 GB or more: Qwen3.5 9B, as much of it on the card as fits; otherwise Qwen3.5 4B.
+//!   The 4B brain is always installed as the fallback. Qwen3.5 runs with its thinking mode off, for speed;
 //! - whisper.cpp's server (official build b5907) with Whisper small (MIT) hears English and Hindi.
 //! The programs ship inside the installer. The models are downloaded once, during install (the installer
 //! runs `meeai --setup`, which shows the progress), from pinned revisions, checked against SHA-256, and
@@ -22,15 +22,15 @@ pub struct Model { pub label: &'static str, file: &'static str, url: &'static st
 
 /// Download order: the brain every PC can run, the voice, then the big brain.
 pub const MODELS: [Model; 4] = [
-    Model { label: "MeeAi brain", file: "qwen2.5-3b-instruct-q4_k_m.gguf",
-        url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf",
-        sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d", bytes: 2_104_932_768 },
+    Model { label: "MeeAi brain", file: "Qwen3.5-4B-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+        sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", bytes: 2_740_937_888 },
     Model { label: "MeeAi voice", file: "ggml-small-q5_1.bin",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
         sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", bytes: 190_085_487 },
-    Model { label: "MeeAi big brain", file: "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
-        url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
-        sha256: "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423", bytes: 4_683_074_240 },
+    Model { label: "MeeAi big brain", file: "Qwen3.5-9B-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
+        sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", bytes: 5_680_522_464 },
     Model { label: "MeeAi full brain", file: "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
         url: "https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
         sha256: "6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0", bytes: 18_556_686_752 },
@@ -84,7 +84,7 @@ pub fn use_big(vram: u64) -> bool { vram >= 4 * GB }
 pub struct Brain {
     /// off, downloading, checking, starting, ready, error
     pub state: String,
-    /// What is being worked on now ("AI model (Qwen2.5 1.5B)").
+    /// What is being worked on now ("MeeAi brain").
     pub item: String,
     /// Over all downloads together.
     pub pct: u8,
@@ -211,9 +211,12 @@ pub fn brain_args(which: usize, model: &str, gpu: bool, threads: &str) -> Vec<St
     let mut a: Vec<String> = ["-m", model, "-c", "4096", "--parallel", "1", "-t", threads].iter().map(|s| s.to_string()).collect();
     match (gpu, which == FULL) {
         (true, true) => a.extend(["-ngl", "99", "--cpu-moe"].map(String::from)),
-        (true, false) => a.extend(["-ngl", "99"].map(String::from)),
+        // llama.cpp places as many layers on the card as fit, leaving 512 MB for Windows and other apps.
+        (true, false) => a.extend(["--fit-target", "512"].map(String::from)),
         (false, _) => a.extend(["-ngl", "0", "--device", "none"].map(String::from)),
     }
+    // Qwen3.5 thinks before answering by default; MeeAi needs the answer at once.
+    if which != FULL { a.extend(["--reasoning", "off"].map(String::from)) }
     a
 }
 
@@ -285,5 +288,7 @@ mod tests {
         assert_eq!(needed(64 * GB, 12 * GB), vec![SMALL, VOICE, FULL]);
         assert!(brain_args(FULL, "m", true, "4").contains(&"--cpu-moe".to_string()));
         assert!(brain_args(SMALL, "m", false, "4").contains(&"none".to_string()));
+        assert!(brain_args(BIG, "m", true, "4").contains(&"--fit-target".to_string()));
+        assert!(!brain_args(FULL, "m", false, "4").contains(&"--reasoning".to_string()));
     }
 }
