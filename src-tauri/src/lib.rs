@@ -52,6 +52,18 @@ async fn update_check() -> Result<Option<update::Update>, String> { blocking(upd
 #[tauri::command]
 async fn update_install(app: AppHandle, url: String, sha_url: String) -> Result<(), String> {
     let path = blocking(move || update::download(&url, &sha_url)).await??;
+    // The installer asks for admin rights; CreateProcess fails with error 740 there, ShellExecute shows the Windows prompt.
+    #[cfg(windows)]
+    {
+        use windows::core::HSTRING;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let r = unsafe { ShellExecuteW(None, &HSTRING::from("open"), &HSTRING::from(path.as_str()), None, None, SW_SHOWNORMAL) };
+        if r.0 as isize <= 32 {
+            return Err(format!("Windows did not start the installer (code {}). If you said No to the admin prompt, press Update again.", r.0 as isize));
+        }
+    }
+    #[cfg(not(windows))]
     std::process::Command::new(&path).spawn().map_err(|e| format!("Could not start the installer: {e}"))?;
     app.exit(0);
     Ok(())
