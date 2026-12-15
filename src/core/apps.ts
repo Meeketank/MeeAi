@@ -24,4 +24,6 @@ export function findApp(app: string, entries: AppEntry[]): { best: AppEntry | nu
 }
 
 /** Opened directly, without looking it up: web links, settings pages, and known Windows tools. */
-export const direct = (app: string) => /[:/\\]/.test(app)
+export const direct = (app: string) => /[:/\\]/.test(app) || TOOLS.has(app.toLowerCase().replace(/\.exe$/, ''))
+/** Programs every Windows has, opened by their file name. */
+const TOOLS = new Set(['notepad', 'calc', 'mspaint', 'cmd', 'powershell', 'explorer', 'taskmgr', 'control', 'wordpad', 'write', 'charmap', 'magnify', 'osk', 'snippingtool', 'msedge', 'winword', 'excel', 'powerpnt', 'outlook', 'onenote', 'msaccess', 'mspub', 'wt'])

@@ -14,7 +14,7 @@ export function distance(a: string, b: string): number {
   return d[a.length][b.length]
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[&_.:]+/g, ' ').replace(/\s+/g, ' ').trim()
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim()
 const words = (s: string) => norm(s).split(' ').filter(Boolean)
 
 /** How well a visible name matches what the person said, from 0 to 1. */

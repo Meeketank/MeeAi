@@ -9,7 +9,7 @@ const SETTINGS: Record<string, string> = {
   power: 'powersleep', apps: 'appsfeatures', 'installed apps': 'appsfeatures', update: 'windowsupdate', 'windows update': 'windowsupdate',
   printers: 'printers', mouse: 'mousetouchpad', keyboard: 'typing', language: 'regionlanguage', time: 'dateandtime',
   date: 'dateandtime', storage: 'storagesense', notifications: 'notifications', privacy: 'privacy', camera: 'privacy-webcam',
-  microphone: 'privacy-microphone', 'night light': 'nightlight', wallpaper: 'personalization-background', background: 'personalization-background',
+  microphone: 'privacy-microphone', mic: 'privacy-microphone', speech: 'privacy-speech', volume: 'sound', 'default apps': 'defaultapps', startup: 'startupapps', 'night light': 'nightlight', wallpaper: 'personalization-background', background: 'personalization-background',
   themes: 'themes', 'dark mode': 'colors', colors: 'colors', vpn: 'network-vpn', hotspot: 'network-mobilehotspot', accounts: 'yourinfo',
 }
 
@@ -55,7 +55,13 @@ export function pcClause(s: string): Action[] | null {
   if (/^(?:open\s+)?(?:the\s+)?run(?:\s+box|\s+dialog)?$/.test(t)) return [key('Win+R')]
   if (/^(?:open\s+)?(?:the\s+)?(?:start(?:\s+menu)?|windows\s+menu)$/.test(t)) return [key('Win')]
   if (/^(?:open\s+)?(?:file explorer|my files|this pc|my computer)$/.test(t)) return [key('Win+E')]
-  if ((m = t.match(/^(?:open\s+|show\s+|go to\s+)?(?:the\s+)?(.+?)\s+settings$/)) && SETTINGS[m[1]]) return [open(`ms-settings:${SETTINGS[m[1]]}`)]
+  if ((m = t.match(/^(?:open\s+|show\s+|go to\s+)?(?:the\s+)?(.+?)\s+settings?$/)) && SETTINGS[m[1]]) return [open(`ms-settings:${SETTINGS[m[1]]}`)]
+  // "open mic setting in windows settings app": a settings topic named anywhere in a sentence about settings.
+  if (/\bsettings?\b/.test(t) && /^(?:open|show|go to|take me to|check|change)\b/.test(t)) {
+    const topic = Object.keys(SETTINGS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`\\b${k}\\b`).test(t))
+    if (topic) return [open(`ms-settings:${SETTINGS[topic]}`)]
+    if (/^(?:open|show|go to)\s+(?:the\s+)?(?:windows\s+)?settings?(?:\s+app)?$/.test(t)) return [open('ms-settings:')]
+  }
   if ((m = t.match(/^turn\s+(?:on|off)\s+(?:the\s+)?(wifi|wi-fi|bluetooth|night light|dark mode|hotspot)$/))) return [open(`ms-settings:${SETTINGS[m[1]]}`)]
   if ((m = s.match(/^(?:find|search(?:\s+for)?|look for)\s+(?:the\s+|my\s+)?(?:files?|documents?|folders?|pdfs?|photos?)\s+(?:named\s+|called\s+|for\s+|with\s+)?["“']?(.+?)["”']?$/i)) ||
       (m = s.match(/^(?:find|search(?:\s+for)?|look for)\s+["“']?(.+?)["”']?\s+(?:on|in)\s+(?:my\s+|this\s+|the\s+)?(?:pc|computer|laptop|files|drive)$/i)))

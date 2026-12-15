@@ -39,3 +39,35 @@ describe('any installed app', () => {
     expect(b.calls).toContain('open:notepad')
   })
 })
+
+describe('open X that is not an app', () => {
+  const mk = (choose?: () => Promise<number>) => {
+    const b = new MockBridge()
+    const s = new Session({ bridge: b, rules: () => parseRules(''), confirm: async () => true, pace: () => 0, settle: FAST, choose })
+    return { b, s }
+  }
+  it('drops pointing words: "open blank document in it" is a new blank document', async () => {
+    const { b, s } = mk()
+    await s.say('open blank document in it'); await done(s)
+    expect(b.calls).toContain('key:Ctrl+N')
+    expect(b.calls.some((c) => c.startsWith('open:'))).toBe(false)
+  })
+  it('clicks a tile or button on screen with that name instead of starting a program', async () => {
+    const { b, s } = mk()
+    b.controls.push({ name: 'Single spaced (blank)', role: 'listitem', x: 300, y: 200, w: 90, h: 110, password: false })
+    await s.say('open single spaced blank'); await done(s)
+    expect(b.calls.some((c) => c.startsWith('click:'))).toBe(true)
+    expect(b.calls.some((c) => c.startsWith('open:') || c.startsWith('launch:'))).toBe(false)
+  })
+  it('asks with the closest apps, and never passes a phrase to Windows', async () => {
+    const { b, s } = mk(async () => 0)
+    await s.say('open spotifi music player thing'); await done(s)
+    expect(b.calls.some((c) => c.startsWith('open:'))).toBe(false)
+  })
+  it('says so when nothing fits', async () => {
+    const { b, s } = mk()
+    await s.say('open zzqx frobnicator'); await done(s)
+    expect(b.calls.some((c) => c.startsWith('open:') || c.startsWith('launch:'))).toBe(false)
+    expect(s.log.at(-1)?.text ?? '').toMatch(/could not find an app or a button/)
+  })
+})

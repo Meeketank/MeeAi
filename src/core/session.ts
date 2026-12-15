@@ -6,7 +6,7 @@ import { checkRules, type Rule } from './rules'
 import { isStopWord, parse } from './parser'
 import { trustFor, type TrustMap } from './trust'
 import { diff, fingerprint, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
-import { locate } from './locate'
+import { locate, nameScore } from './locate'
 import { bonus, remember, type AppMemory } from './memory'
 import { redact } from './redact'
 
@@ -87,20 +87,47 @@ export class Session {
   /** Turns a sentence into steps: offline reader first, local model only for what it cannot read. */
   private async understand(t: string): Promise<Action[]> {
     let parsed = parse(t)
-    if (parsed.actions.length && !parsed.unknown.length) return parsed.actions
+    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions)
     // Not a known command: read it against what is on screen right now.
     const screen = await this.o.bridge.screen().catch(() => null)
     if (screen) parsed = parse(t, screenFallback(screen))
-    if (parsed.actions.length && !parsed.unknown.length) return parsed.actions
+    if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, screen)
     const ctx = screen ? summarize(screen) : undefined
     const planned = this.o.plan ? await this.o.plan(t, ctx).catch(() => null) : null
-    if (planned?.length) return planned
+    if (planned?.length) return this.checkOpens(planned, screen)
     if (parsed.actions.length) {
       this.note('warn', `I could not read: ${parsed.unknown.join('; ')}. I will do the rest.`)
-      return parsed.actions
+      return this.checkOpens(parsed.actions, screen)
     }
     this.note('warn', 'I could not turn that into steps. Try short steps like: open notepad, then type "hello".')
     return []
+  }
+
+  /**
+   * "open X" where X is no app on this PC is usually a button or tile on screen ("open blank document"):
+   * click it. If it is neither, ask with the closest apps, or say so, instead of guessing a program name.
+   */
+  private async checkOpens(actions: Action[], screen?: ScreenInfo | null): Promise<Action[]> {
+    const b = this.o.bridge
+    if (!b.apps || !actions.some((a) => a.kind === 'open' && !direct(a.app))) return actions
+    const out: Action[] = []
+    for (const a of actions) {
+      if (a.kind !== 'open' || direct(a.app)) { out.push(a); continue }
+      let list = await b.apps().catch(() => [])
+      if (!findApp(a.app, list).best) list = await b.apps(true).catch(() => list)
+      if (findApp(a.app, list).best) { out.push(a); continue }
+      screen ??= await b.screen().catch(() => null)
+      const onScreen = screen && screenFallback(screen)(`open ${a.app}`)
+      if (onScreen?.[0]?.kind === 'click') { out.push(...onScreen); continue }
+      const near = list.map((e) => ({ e, s: nameScore(e.name, a.app) })).filter((x) => x.s >= 0.45).sort((x, y) => y.s - x.s).slice(0, 3)
+      if (near.length && this.o.choose) {
+        const i = await this.o.choose(`I have no app called "${a.app}". Did you mean one of these?`, near.map((x) => x.e.name))
+        if (i >= 0) { out.push({ kind: 'open', app: near[i].e.name }); continue }
+      }
+      this.note('warn', `I could not find an app or a button called "${a.app}". Say the app's name as it shows in the Start menu, or tell me what to click.`)
+      return []
+    }
+    return out
   }
 
   /** A new instruction. While a task runs, stop-words halt it and anything else is queued behind the current step as a correction. */

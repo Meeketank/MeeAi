@@ -51,6 +51,11 @@ pub fn safe_app_name(app: &str) -> Result<&str, String> {
     if a.chars().any(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '"' | '`' | '\n' | '\r' | ';')) {
         return Err("That app name contains characters I will not pass to the shell.".into());
     }
+    // Only a program name goes to the shell ("notepad", "winword.exe"); a phrase like "blank document in it"
+    // made Windows show "cannot find" dialogs.
+    if !a.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':')) {
+        return Err(format!("I could not find an app called \"{a}\"."));
+    }
     Ok(a)
 }
 
@@ -505,5 +510,6 @@ mod tests {
         assert!(safe_app_name("ms-settings:").is_ok());
         assert!(safe_app_name("notepad & del *").is_err());
         assert!(safe_app_name("").is_err());
+        assert!(safe_app_name("blank document in it").is_err());
     }
 }

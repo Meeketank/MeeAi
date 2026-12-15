@@ -88,3 +88,11 @@ describe('rules need the whole meaning, not one shared word', () => {
     expect(verdict('click password')?.risk).toBe('blocked')
   })
 })
+
+describe('settings named anywhere in the sentence', () => {
+  it('opens the right Windows page', () => {
+    expect(parse('open mic setting in windows settings app').actions).toEqual([{ kind: 'open', app: 'ms-settings:privacy-microphone' }])
+    expect(parse('open bluetooth setting').actions).toEqual([{ kind: 'open', app: 'ms-settings:bluetooth' }])
+    expect(parse('please open the settings app').actions).toEqual([{ kind: 'open', app: 'ms-settings:' }])
+  })
+})

@@ -102,12 +102,19 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
-    const restored = p.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)])
+    const restored = dropFiller(p).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)])
     const r = clause(restored) ?? fallback?.(restored.trim()) ?? null
     if (r) actions.push(...r)
     else unknown.push(restored.trim())
   }
   return { actions, unknown }
+}
+
+/** Polite and pointing words that change nothing: "open blank document in it", "please save it now". */
+export function dropFiller(clause: string): string {
+  let c = clause.trim().replace(/^(?:please|pls|kindly|can you|could you|would you|will you|hey meeai|meeai)\s+/i, '')
+  for (let prev = ''; prev !== c;) { prev = c; c = c.replace(/\s+(?:in it|in there|in here|here|there|for me|please|now|right now|in this(?: app| window| document| file)?|on (?:the )?screen)[.!?]*$/i, '') }
+  return c.trim() || clause.trim()
 }
 
 /** Words that mean "interrupt me now" while a task is running. */
