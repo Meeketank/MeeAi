@@ -7,8 +7,8 @@ type Brain = { state: string; item: string; pct: number; error: string }
 
 /** Shown when the installer runs `meeai --setup`: the one-time download of the AI and voice models. */
 export function setupScreen(root: HTMLElement) {
-  const title = h('h2', {}, `Setting up ${BRAND.name}`)
-  const what = h('p', { class: 'muted' }, 'Downloading the built-in AI and the private voice model. This happens once; updates keep them.')
+  const title = h('h2', {}, `Initializing ${BRAND.name}`)
+  const what = h('p', { class: 'muted' }, 'One time only. Updates keep everything, so this never runs again.')
   const bar = h('div', { class: 'setup-bar' }, h('i'))
   const line = h('p', {}, 'Starting...')
   const buttons = h('div', { class: 'row' })
@@ -16,8 +16,8 @@ export function setupScreen(root: HTMLElement) {
   const show = (b: Brain) => {
     ;(bar.firstChild as HTMLElement).style.width = `${b.pct}%`
     buttons.replaceChildren()
-    if (b.state === 'downloading') line.textContent = `${b.item}: ${b.pct}%`
-    else if (b.state === 'checking') line.textContent = `Checking ${b.item}...`
+    if (b.state === 'downloading') line.textContent = `Initializing ${BRAND.name}... ${b.pct}%`
+    else if (b.state === 'checking') line.textContent = `Checking ${BRAND.name}...`
     else if (b.state === 'installed') { line.textContent = 'All set. MeeAi is ready.'; setTimeout(() => void invoke('setup_done'), 1200) }
     else if (b.state === 'error') {
       line.textContent = b.error

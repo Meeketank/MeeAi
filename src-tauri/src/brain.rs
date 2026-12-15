@@ -18,10 +18,10 @@ pub const STT_PORT: u16 = 39282;
 pub struct Model { pub label: &'static str, file: &'static str, url: &'static str, sha256: &'static str, pub bytes: u64 }
 
 pub const MODELS: [Model; 2] = [
-    Model { label: "AI model (Qwen2.5 1.5B)", file: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    Model { label: "MeeAi brain", file: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
         url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e", bytes: 1_117_320_736 },
-    Model { label: "Voice model (Whisper small)", file: "ggml-small-q5_1.bin",
+    Model { label: "MeeAi voice", file: "ggml-small-q5_1.bin",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
         sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", bytes: 190_085_487 },
 ];
