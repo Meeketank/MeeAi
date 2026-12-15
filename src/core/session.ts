@@ -65,6 +65,16 @@ export class Session {
     this.o.onState?.(s)
   }
 
+  /** A window just came up: its text box may take a moment to accept keys (CI lost "hello f" without this). */
+  private fresh = false
+  private async readyToType() {
+    this.fresh = false
+    await settle(this.o.bridge, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
+    const t0 = now()
+    while (!this.stopped && now() - t0 < 2000 && !(await this.o.bridge.screen()).controls.some((c) => c.focused)) await sleep(150)
+    await sleep(150)
+  }
+
   /** Status the person sees in the log and hears: "Opening Word". */
   private tell(text: string) { this.note('info', text); this.o.narrate?.(text) }
 
@@ -381,7 +391,7 @@ export class Session {
 
     const a0 = now()
     switch (a.kind) {
-      case 'open': await this.open(a.app); break
+      case 'open': await this.open(a.app); this.fresh = true; break
       case 'click':
         await b.annotate(target!.x, target!.y, a.target.name ?? '')
         await b.click(target!.x, target!.y, a.button ?? 'left', !!a.double)
@@ -397,11 +407,12 @@ export class Session {
         await b.drag(from.x, from.y, to.x, to.y)
         break
       }
-      case 'type': await b.typeText(a.text); break
+      case 'type': if (this.fresh) await this.readyToType(); await b.typeText(a.text); break
       case 'key': for (let i = 0; i < Math.min(a.times ?? 1, 50); i++) await b.press(a.combo); break
       case 'scroll': await b.scroll(a.dy); break
       case 'wait': await sleep(a.ms); break
       case 'switch': {
+        this.fresh = true
         try { await b.focus(a.app) } catch (e) {
           this.note('warn', e instanceof Error ? e.message : String(e))
           this.queue = []

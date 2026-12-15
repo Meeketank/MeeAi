@@ -49,7 +49,7 @@ jobs:
           $r = $raw | ConvertFrom-Json
           $r.log | ForEach-Object { "$($_.level): $($_.text)" }
           $checked = @($r.log | Where-Object level -eq 'verified').Count
-          if ($r.state -ne 'done' -or $checked -lt 1) { throw "self-test ended $($r.state) with $checked checked steps" }
+          if ($r.state -ne 'done' -or $checked -lt 2) { throw "self-test ended $($r.state) with $checked checked steps" }
       - name: Give the installer a stable name
         shell: pwsh
         run: |
