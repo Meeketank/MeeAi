@@ -6,6 +6,8 @@ export interface Target {
   role?: string
   x?: number
   y?: number
+  /** A number shown by "show numbers". */
+  mark?: number
 }
 
 export type Action =
@@ -17,6 +19,8 @@ export type Action =
   | { kind: 'wait'; ms: number }
   | { kind: 'annotate'; target: Target; label: string }
   | { kind: 'say'; text: string }
+  | { kind: 'switch'; app: string }
+  | { kind: 'marks'; show: boolean }
 
 export interface Control {
   name: string
@@ -26,7 +30,16 @@ export interface Control {
   w: number
   h: number
   password: boolean
+  /** Stable automation id, when the app gives one. */
+  id?: string
+  enabled?: boolean
+  focused?: boolean
+  /** Text inside an editable field, when readable. Never set for password fields. */
+  value?: string | null
 }
+
+export interface WindowInfo { title: string; process: string; minimized: boolean }
+export interface Mark { x: number; y: number; label: string }
 
 export interface ScreenInfo {
   windowTitle: string
@@ -45,7 +58,8 @@ export type SessionState = 'idle' | 'running' | 'waiting' | 'paused' | 'done' | 
 
 export interface LogEntry {
   at: number
-  level: 'info' | 'action' | 'warn' | 'confirm' | 'blocked'
+  /** verified: checked on screen. unverified: done, but the screen gave no proof either way. */
+  level: 'info' | 'action' | 'warn' | 'confirm' | 'blocked' | 'verified' | 'unverified'
   text: string
 }
 
@@ -64,5 +78,9 @@ export interface Bridge {
   /** Marks the current input state as "ours" so the next check only sees real user input. */
   markOwnInput(): Promise<void>
   annotate(x: number, y: number, label: string): Promise<void>
+  marks(marks: Mark[]): Promise<void>
+  windows(): Promise<WindowInfo[]>
+  /** Brings a window to the front by program or title. Resolves with its title. */
+  focus(query: string): Promise<string>
   clearAnnotations(): Promise<void>
 }

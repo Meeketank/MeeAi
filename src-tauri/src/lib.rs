@@ -22,6 +22,12 @@ async fn screen_info() -> Result<ScreenInfo, String> { blocking(native::screen_i
 async fn ocr_screen() -> Result<Vec<native::Control>, String> { blocking(native::ocr_screen).await? }
 
 #[tauri::command]
+async fn list_windows() -> Result<Vec<native::WindowInfo>, String> { blocking(native::list_windows).await }
+
+#[tauri::command]
+async fn focus_window(query: String) -> Result<String, String> { blocking(move || native::focus_window(&query)).await? }
+
+#[tauri::command]
 async fn open_app(app: String) -> Result<(), String> { blocking(move || native::open_app(&app)).await? }
 
 #[tauri::command]
@@ -63,6 +69,17 @@ fn annotate(app: AppHandle, x: i32, y: i32, label: String) {
         let _ = w.set_ignore_cursor_events(true);
         let _ = w.show();
         let _ = w.emit("annotate", Note { x, y, label });
+    }
+}
+
+/// Numbered badges on many controls at once, so a person can say "click 7".
+#[tauri::command]
+fn annotate_marks(app: AppHandle, marks: Vec<Note>) {
+    if let Some(w) = overlay(&app) {
+        fit_overlay(&w);
+        let _ = w.set_ignore_cursor_events(true);
+        let _ = w.show();
+        let _ = w.emit("marks", marks);
     }
 }
 
@@ -161,7 +178,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])

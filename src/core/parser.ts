@@ -32,6 +32,13 @@ function combo(s: string): string {
 function clause(c: string): Action[] | null {
   const s = c.trim().replace(/[.!]+$/, '')
   let m: RegExpMatchArray | null
+  if (/^(?:show|display)\s+(?:the\s+)?(?:numbers|marks|labels|hints)$/i.test(s)) return [{ kind: 'marks', show: true }]
+  if (/^(?:hide|clear|remove)\s+(?:the\s+)?(?:numbers|marks|labels|hints)$/i.test(s)) return [{ kind: 'marks', show: false }]
+  if ((m = s.match(/^(?:(double[- ]?click|right[- ]?click|click|tap|press|choose|pick)\s+)?(?:on\s+)?(?:number\s+|#)?(\d{1,3})$/i))) {
+    const verb = (m[1] ?? '').toLowerCase()
+    return [{ kind: 'click', target: { mark: Number(m[2]) }, double: verb.startsWith('double'), button: verb.startsWith('right') ? 'right' : 'left' }]
+  }
+  if ((m = s.match(/^(?:switch|go|go back|return|come back)\s+to\s+(?:the\s+)?(.+?)(?:\s+window)?$/i))) return [{ kind: 'switch', app: cleanApp(m[1]).replace(/^(spreadsheet|workbook)$/, 'excel').replace(/^(document)$/, 'winword').replace(/^(browser)$/, 'msedge') }]
   if ((m = s.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+)$/i))) return [{ kind: 'open', app: cleanApp(m[1]) }]
   if ((m = s.match(/^(?:type|write|enter)\s+["“'](.+)["”']$/i)) || (m = s.match(/^(?:type|write|enter)\s+(.+)$/i)))
     return [{ kind: 'type', text: m[1] }]
@@ -56,7 +63,7 @@ function tidy(s: string): string {
 export function parse(input: string): Parsed {
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {

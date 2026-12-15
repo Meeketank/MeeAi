@@ -14,13 +14,15 @@ function norm(combo: string): string {
 export function describe(a: Action): string {
   switch (a.kind) {
     case 'open': return `open ${a.app}`
-    case 'click': return `${a.double ? 'double-click' : a.button === 'right' ? 'right-click' : 'click'} ${a.target.name ?? 'a control'}`
+    case 'click': return `${a.double ? 'double-click' : a.button === 'right' ? 'right-click' : 'click'} ${a.target.name ?? (a.target.mark !== undefined ? `number ${a.target.mark}` : 'a control')}`
     case 'type': return `type "${a.text.length > 60 ? a.text.slice(0, 57) + '...' : a.text}"`
     case 'key': return `press ${a.combo}`
     case 'scroll': return `scroll ${a.dy > 0 ? 'down' : 'up'}`
     case 'wait': return `wait ${Math.round(a.ms / 100) / 10}s`
     case 'annotate': return `point at ${a.target.name ?? 'a control'}`
     case 'say': return `say "${a.text}"`
+    case 'switch': return `switch to ${a.app}`
+    case 'marks': return a.show ? 'show numbers on controls' : 'hide the numbers'
   }
 }
 
@@ -29,7 +31,7 @@ export function describe(a: Action): string {
  * Custom rules (rules.ts) can only make them stricter.
  */
 export function assess(a: Action, screen: ScreenInfo): Verdict {
-  if (a.kind === 'say' || a.kind === 'wait' || a.kind === 'annotate') return { risk: 'safe', reason: '' }
+  if (a.kind === 'say' || a.kind === 'wait' || a.kind === 'annotate' || a.kind === 'marks') return { risk: 'safe', reason: '' }
 
   const sensitiveScreen = SENSITIVE_WINDOW.test(screen.windowTitle)
   if (sensitiveScreen && a.kind !== 'scroll') {

@@ -66,8 +66,9 @@ describe('rules', () => {
   })
 })
 
+const FAST = { quietMs: 10, timeoutMs: 200, pollMs: 5 }
 const make = (b: MockBridge, ok = true, rulesText = '') =>
-  new Session({ bridge: b, rules: () => parseRules(rulesText), confirm: async () => ok, pace: () => 0 })
+  new Session({ bridge: b, rules: () => parseRules(rulesText), confirm: async () => ok, pace: () => 0, settle: FAST })
 const done = (s: Session) => new Promise<void>((r) => { const t = setInterval(() => { if (!['running', 'waiting', 'paused'].includes(s.state)) { clearInterval(t); r() } }, 5) })
 
 describe('session', () => {
@@ -109,7 +110,7 @@ describe('session', () => {
   it('stop wins and rejects open questions', async () => {
     const b = new MockBridge()
     let release: (v: boolean) => void = () => {}
-    const s = new Session({ bridge: b, rules: () => [], pace: () => 0, confirm: () => new Promise<boolean>((r) => { release = r }) })
+    const s = new Session({ bridge: b, rules: () => [], pace: () => 0, settle: FAST, confirm: () => new Promise<boolean>((r) => { release = r }) })
     await s.say('click Delete then type "x"')
     await new Promise((r) => setTimeout(r, 30))
     expect(s.state).toBe('waiting')
@@ -120,7 +121,7 @@ describe('session', () => {
   })
   it('uses the local planner for unknown sentences', async () => {
     const b = new MockBridge()
-    const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 0, plan: async () => [{ kind: 'type', text: 'planned' } as Action] })
+    const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 0, settle: FAST, plan: async () => [{ kind: 'type', text: 'planned' } as Action] })
     await s.say('make it nice'); await done(s)
     expect(b.calls).toContain('type:planned')
   })
@@ -163,14 +164,14 @@ describe('extras', () => {
   })
   it('hands-off and ask trust levels', async () => {
     const b = new MockBridge()
-    const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 0, trust: () => ({ notepad: 'hands-off' }) })
+    const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 0, settle: FAST, trust: () => ({ notepad: 'hands-off' }) })
     await s.say('type "x"'); await done(s)
     expect(b.calls.some((c) => c.startsWith('type'))).toBe(false)
     expect(trustFor('KeePassXC.exe', {})).toBe('hands-off')
     expect(trustFor('calc', {})).toBe('normal')
     const asked: string[] = []
     const b2 = new MockBridge()
-    const s2 = new Session({ bridge: b2, rules: () => [], confirm: async (q) => (asked.push(q), true), pace: () => 0, trust: () => ({ notepad: 'ask' }) })
+    const s2 = new Session({ bridge: b2, rules: () => [], confirm: async (q) => (asked.push(q), true), pace: () => 0, settle: FAST, trust: () => ({ notepad: 'ask' }) })
     await s2.say('type "x"'); await done(s2)
     expect(asked.length).toBe(1)
     expect(b2.calls).toContain('type:x')
@@ -191,7 +192,7 @@ describe('extras', () => {
   })
   it('receipts count what happened', () => {
     const r = receipt('x', [{ at: 0, level: 'action', text: 'click Save' }, { at: 1, level: 'blocked', text: 'no' }])
-    expect(r).toContain('Actions: 1, questions asked: 0, refused: 1')
+    expect(r).toContain('Actions: 1, checked on screen: 0, questions asked: 0, refused: 1')
   })
   it('wav and speech detector', () => {
     const w = encodeWav(new Float32Array(160))

@@ -1,35 +1,56 @@
-import type { Action, Bridge, Control, ScreenInfo, LogEntry, SessionState, Verdict } from './types'
+import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdict } from './types'
 import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
 import { isStopWord, parse } from './parser'
 import { trustFor, type TrustMap } from './trust'
+import { diff, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
+import { locate } from './locate'
+import { bonus, remember, type AppMemory } from './memory'
+import { redact } from './redact'
+
+/** Timing of one step, measured on the real machine. Phases: read the screen, find, act, wait to settle. */
+export interface StepMetric { kind: Action['kind']; readMs: number; findMs: number; actMs: number; settleMs: number; outcome: Outcome }
+export type Outcome = 'verified' | 'unverified' | 'failed' | 'skipped' | 'refused'
 
 export interface SessionOptions {
   bridge: Bridge
   rules: () => Rule[]
   /** Ask the person. Resolves true to go ahead. Must also resolve false when the session is stopped. */
   confirm: (question: string, action: Action) => Promise<boolean>
+  /** Ask the person to pick one of several look-alike controls. Resolves the index, or -1 for none. */
+  choose?: (question: string, options: string[]) => Promise<number>
   /** Optional local planner for sentences the offline reader cannot parse. */
   plan?: (text: string, screen?: string) => Promise<Action[] | null>
   /** Per-program trust levels. Hands-off programs are never touched; Ask programs confirm every step. */
   trust?: () => TrustMap
+  /** What worked before in each program. Read and written by the session. */
+  memory?: { get: () => AppMemory; set: (m: AppMemory) => void }
   /** Milliseconds of pause between actions so the person can follow and interrupt. */
   pace?: () => number
+  settle?: SettleOptions
   onState?: (s: SessionState) => void
   onLog?: (e: LogEntry) => void
+  onMetric?: (m: StepMetric) => void
   maxSteps?: number
+  /** Retries across the whole task before it stops and hands back to the person. */
+  retryBudget?: number
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const now = () => performance.now()
+const TARGETED = (a: Action): a is Extract<Action, { kind: 'click' | 'annotate' }> => a.kind === 'click' || a.kind === 'annotate'
 
 export class Session {
   state: SessionState = 'idle'
   log: LogEntry[] = []
+  metrics: StepMetric[] = []
   private queue: Action[] = []
   private stopped = false
   private paused = false
   private running = false
   private pendingConfirm: ((ok: boolean) => void) | null = null
+  private retries = 0
+  private marks = new Map<number, Control>()
 
   constructor(private o: SessionOptions) {}
 
@@ -66,10 +87,11 @@ export class Session {
   async say(text: string): Promise<void> {
     const t = text.trim()
     if (!t) return
-    if (this.running && isStopWord(t) && !/\bdon'?t\b/i.test(t)) return this.stop('You asked me to stop.')
-    const actions = await this.understand(t)
+    if (this.running && isStopWord(t) && !/\bdon'?t\b/i.test(t) && !/\b(instead|only|use|actually)\b/i.test(t)) return this.stop('You asked me to stop.')
+    const correction = this.running && /\b(instead|actually|change|rather|only|wait)\b/i.test(t)
+    const actions = await this.understand(correction ? stripFiller(t) : t)
     if (!actions.length) return
-    if (this.running && /\b(instead|actually|change|rather)\b/i.test(t)) this.queue = []
+    if (correction) { this.queue = []; this.note('info', 'Changed course: the rest of the old plan is dropped.') }
     this.queue.push(...actions)
     this.note('info', `Plan: ${actions.map(describe).join(', ')}`)
     if (!this.running) void this.run()
@@ -90,9 +112,10 @@ export class Session {
         const v = this.verdictFor(a, screen)
         this.note(v.risk === 'safe' ? 'info' : v.risk === 'confirm' ? 'confirm' : 'blocked',
           `Would ${describe(a)}${v.risk === 'safe' ? '' : `. ${v.reason}`}`)
-        if (a.kind === 'click' || a.kind === 'annotate') {
-          const pos = await this.locate(a)
-          if (pos) { await this.o.bridge.annotate(pos.x, pos.y, describe(a)); await sleep(this.o.pace?.() ?? 700) }
+        if (TARGETED(a)) {
+          const found = await this.find(a, screen, false)
+          if (found) { await this.o.bridge.annotate(found.x, found.y, describe(a)); await sleep(this.o.pace?.() ?? 700) }
+          else this.note('warn', `I do not see "${a.target.name}" right now.`)
         }
       }
     } finally {
@@ -117,9 +140,9 @@ export class Session {
       for (const a of actions) {
         if (this.stopped) break
         n++
-        if (a.kind === 'click' || a.kind === 'annotate') {
-          const pos = await this.locate(a)
-          if (pos) await this.o.bridge.annotate(pos.x, pos.y, `${n}. ${describe(a)}`)
+        if (TARGETED(a)) {
+          const found = await this.find(a, await this.o.bridge.screen(), false)
+          if (found) await this.o.bridge.annotate(found.x, found.y, `${n}. ${describe(a)}`)
         }
         this.note('info', `Step ${n} of ${actions.length}: ${describe(a)}`)
         if (!(await next(describe(a), n, actions.length))) break
@@ -135,7 +158,7 @@ export class Session {
   private verdictFor(a: Action, screen: ScreenInfo): Verdict {
     let verdict: Verdict = assess(a, screen)
     const level = trustFor(screen.process, this.o.trust?.() ?? {})
-    const acts = a.kind !== 'say' && a.kind !== 'wait' && a.kind !== 'annotate'
+    const acts = !['say', 'wait', 'annotate', 'marks', 'switch'].includes(a.kind)
     if (acts && level === 'hands-off') return { risk: 'blocked', reason: `${screen.process || 'This program'} is set to hands-off, so I will not touch it.` }
     if (verdict.risk !== 'blocked') {
       const custom = checkRules(this.o.rules(), a)
@@ -159,9 +182,20 @@ export class Session {
   pause() { this.paused = true; if (this.running) this.set('paused') }
   resume() { this.paused = false; if (this.running) this.set('running') }
 
+  private async holdForPerson(reason: string) {
+    this.paused = true
+    this.set('paused')
+    this.note('warn', reason)
+    while (this.paused && !this.stopped) await sleep(50)
+    if (this.stopped) return
+    await this.o.bridge.markOwnInput()
+    this.set('running')
+  }
+
   private async run() {
     this.running = true
     this.stopped = false
+    this.retries = 0
     this.set('running')
     let steps = 0
     const max = this.o.maxSteps ?? 200
@@ -172,17 +206,12 @@ export class Session {
         while (this.paused && !this.stopped) await sleep(50)
         if (this.stopped) break
         if (await this.o.bridge.userTookOver()) {
-          this.paused = true
-          this.set('paused')
-          this.note('warn', 'You moved the mouse or typed, so I paused. Resume when you are ready.')
-          while (this.paused && !this.stopped) await sleep(50)
+          await this.holdForPerson('You moved the mouse or typed, so I paused. Resume when you are ready.')
           if (this.stopped) break
-          await this.o.bridge.markOwnInput()
-          this.set('running')
         }
         const a = this.queue.shift()!
         await this.step(a)
-        if (a.kind !== 'wait') await sleep(this.o.pace?.() ?? 250)
+        if (a.kind !== 'wait' && this.queue.length) await sleep(this.o.pace?.() ?? 250)
       }
     } catch (e) {
       this.note('warn', `Something went wrong: ${e instanceof Error ? e.message : String(e)}`)
@@ -191,20 +220,94 @@ export class Session {
       return
     }
     this.running = false
+    if (!this.stopped) this.summary()
     this.set(this.stopped ? 'stopped' : 'done')
     await this.o.bridge.clearAnnotations().catch(() => {})
   }
 
+  /** Honest end-of-task line: what was checked on screen and what could not be confirmed. */
+  private summary() {
+    const c = (o: Outcome) => this.metrics.filter((m) => m.outcome === o).length
+    const v = c('verified'), u = c('unverified'), f = c('failed')
+    if (!v && !u && !f) return
+    this.note(f ? 'warn' : 'info', `Finished. ${v} step${v === 1 ? '' : 's'} checked on screen${u ? `, ${u} could not be confirmed` : ''}${f ? `, ${f} failed` : ''}.`)
+  }
+
+  private metric(m: StepMetric) {
+    this.metrics.push(m)
+    this.o.onMetric?.(m)
+  }
+
+  /** Finds the control for a step. Uses the numbered marks, then UI Automation, then OCR, and asks when unsure. */
+  private async find(a: Extract<Action, { kind: 'click' | 'annotate' }>, screen: ScreenInfo, ask = true): Promise<{ x: number; y: number; control?: Control } | null> {
+    const t = a.target
+    if (t.mark !== undefined) {
+      const c = this.marks.get(t.mark)
+      return c ? { ...centre(c), control: c } : null
+    }
+    if (t.x !== undefined && t.y !== undefined) return { x: t.x, y: t.y }
+    const want = t.name ?? ''
+    if (!want) return null
+    const learned = this.o.memory ? bonus(this.o.memory.get(), screen.process, want) : () => 0
+    let res = locate(screen.controls, want, a.kind, learned)
+    if (!res.best) {
+      const read = await this.o.bridge.ocr().catch(() => [] as Control[])
+      res = locate(read, want, a.kind)
+    }
+    if (!res.best) return null
+    if (ask && res.ambiguous.length > 1 && this.o.choose) {
+      const opts = res.ambiguous.map((c, i) => `${i + 1}. ${c.control.name} (${c.control.role}, ${where(c.control)})`)
+      await this.o.bridge.marks(res.ambiguous.map((c, i) => ({ ...centre(c.control), label: String(i + 1) })))
+      this.set('waiting')
+      const pick = await this.o.choose(`I see ${res.ambiguous.length} controls that could be "${want}". Which one?`, opts)
+      await this.o.bridge.clearAnnotations().catch(() => {})
+      this.set('running')
+      if (pick < 0 || this.stopped) return null
+      const chosen = res.ambiguous[pick].control
+      // The person's choice is remembered so the same question is not asked again in this program.
+      if (this.o.memory) this.o.memory.set(remember(this.o.memory.get(), screen.process, want, chosen, true))
+      return { ...centre(chosen), control: chosen }
+    }
+    if (res.confidence < 0.55) this.note('warn', `Best guess for "${want}" is "${res.best.name}" (${Math.round(res.confidence * 100)}% sure).`)
+    return { ...centre(res.best), control: res.best }
+  }
+
   private async step(a: Action) {
     const b = this.o.bridge
-    const screen = await b.screen()
+    const t0 = now()
+    let screen = await b.screen()
+    const readMs = now() - t0
     const verdict = this.verdictFor(a, screen)
+    const m: StepMetric = { kind: a.kind, readMs, findMs: 0, actMs: 0, settleMs: 0, outcome: 'skipped' }
+
     if (verdict.risk === 'blocked') {
       this.note('blocked', `Skipped: ${describe(a)}. ${verdict.reason}`)
       this.queue = []
       this.stopped = true
-      return
+      return this.metric({ ...m, outcome: 'refused' })
     }
+
+    // Find before asking, so the question names the exact control that will be used.
+    let target: { x: number; y: number; control?: Control } | null = null
+    if (a.kind === 'click') {
+      const f0 = now()
+      target = await this.find(a, screen)
+      // Not there yet: the screen may still be loading, or the control may be below the fold.
+      for (let tries = 0; !target && tries < 2 && this.retries < (this.o.retryBudget ?? 6) && !this.stopped; tries++) {
+        this.retries++
+        const s = await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
+        screen = s.screen
+        target = await this.find(a, screen)
+        if (!target && tries === 1) { await b.scroll(3); screen = (await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)).screen; target = await this.find(a, screen) }
+      }
+      m.findMs = now() - f0
+      if (!target) {
+        this.note('warn', `I could not find "${a.target.name ?? a.target.mark}" on screen. Say "show numbers" and pick one, or point me to it.`)
+        this.queue = []
+        return this.metric({ ...m, outcome: 'failed' })
+      }
+    }
+
     if (verdict.risk === 'confirm') {
       this.set('waiting')
       this.note('confirm', `${verdict.reason} Waiting for your OK to ${describe(a)}.`)
@@ -215,69 +318,143 @@ export class Session {
       this.pendingConfirm = null
       if (this.stopped) return
       this.set('running')
-      if (!ok) { this.note('info', `Skipped ${describe(a)}.`); return }
+      if (!ok) { this.note('info', `Skipped ${describe(a)}.`); return this.metric(m) }
       await b.markOwnInput()
+      screen = await b.screen()
     }
-    this.note('action', describe(a))
+
+    const a0 = now()
     switch (a.kind) {
-      case 'open': await b.openApp(a.app); await sleep(this.o.pace ? 0 : 600); break
-      case 'click': {
-        const pos = await this.locate(a)
-        if (!pos) { this.note('warn', `I could not find "${a.target.name}" on screen.`); return }
-        await b.annotate(pos.x, pos.y, a.target.name ?? '')
-        await b.click(pos.x, pos.y, a.button ?? 'left', !!a.double)
+      case 'open': await b.openApp(a.app); break
+      case 'click':
+        await b.annotate(target!.x, target!.y, a.target.name ?? '')
+        await b.click(target!.x, target!.y, a.button ?? 'left', !!a.double)
         break
-      }
       case 'type': await b.typeText(a.text); break
       case 'key': await b.press(a.combo); break
       case 'scroll': await b.scroll(a.dy); break
       case 'wait': await sleep(a.ms); break
-      case 'annotate': {
-        const pos = await this.locate(a)
-        if (pos) await b.annotate(pos.x, pos.y, a.label)
-        else this.note('warn', `I could not find "${a.target.name}" on screen.`)
+      case 'switch': {
+        try { await b.focus(a.app) } catch (e) {
+          this.note('warn', e instanceof Error ? e.message : String(e))
+          this.queue = []
+          return this.metric({ ...m, outcome: 'failed' })
+        }
         break
       }
-      case 'say': this.note('info', a.text); break
+      case 'annotate': {
+        const pos = await this.find(a, screen)
+        if (pos) await b.annotate(pos.x, pos.y, a.label)
+        else this.note('warn', `I could not find "${a.target.name}" on screen.`)
+        return this.metric(m)
+      }
+      case 'marks': {
+        if (!a.show) { this.marks.clear(); await b.clearAnnotations(); return this.metric(m) }
+        const list = actionable(screen.controls)
+        this.marks = new Map(list.map((c, i) => [i + 1, c]))
+        await b.marks(list.map((c, i) => ({ ...centre(c), label: String(i + 1) })))
+        this.note('info', `Numbered ${list.length} controls. Say "click" and a number.`)
+        return this.metric(m)
+      }
+      case 'say': this.note('info', a.text); return this.metric(m)
     }
+    m.actMs = now() - a0
     await b.markOwnInput()
-  }
+    if (a.kind === 'wait' || a.kind === 'scroll') { this.note('action', describe(a)); return this.metric({ ...m, outcome: 'unverified' }) }
 
-  private async locate(a: Extract<Action, { kind: 'click' | 'annotate' }>): Promise<{ x: number; y: number } | null> {
-    const t = a.target
-    if (t.x !== undefined && t.y !== undefined) return { x: t.x, y: t.y }
-    const want = (t.name ?? '').toLowerCase()
-    if (!want) return null
-    const found = findControl((await this.o.bridge.screen()).controls, want)
-    if (found) return centre(found)
-    const read = await this.o.bridge.ocr().catch(() => [] as Control[])
-    const viaOcr = findControl(read, want)
-    return viaOcr ? centre(viaOcr) : null
+    // Look, do not assume: wait for the screen to settle, then check what really changed.
+    const s0 = now()
+    const settled = await settle(b, a.kind === 'open' ? { ...(this.o.settle ?? SETTLE_DEFAULT), timeoutMs: (this.o.settle ?? SETTLE_DEFAULT).timeoutMs * 2 } : this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
+    m.settleMs = now() - s0
+    await b.markOwnInput()
+    const d = diff(screen, settled.screen)
+    const trouble = troubleAfter(d, settled.screen)
+    const outcome = check(a, screen, settled.screen, d, target?.control)
+
+    if (target?.control && a.kind === 'click' && this.o.memory)
+      this.o.memory.set(remember(this.o.memory.get(), screen.process, a.target.name ?? '', target.control, outcome.ok !== false))
+
+    if (trouble) {
+      this.note('warn', `After ${describe(a)} the screen shows: "${trouble}". I paused so you can look. Resume to carry on or Stop.`)
+      this.metric({ ...m, outcome: 'failed' })
+      return this.holdForPerson('Waiting for you after an unexpected message.')
+    }
+    if (settled.timedOut && settled.busy) this.note('warn', `${describe(a)}: the app is still busy after ${Math.round(settled.ms / 1000)} s. I will continue, but check the result.`)
+    if (outcome.ok === true) { this.note('verified', `${describe(a)}. Checked: ${outcome.evidence}`); return this.metric({ ...m, outcome: 'verified' }) }
+    if (outcome.ok === false) {
+      this.note('warn', `${describe(a)} did not work: ${outcome.evidence}. I stopped here instead of guessing.`)
+      this.queue = []
+      return this.metric({ ...m, outcome: 'failed' })
+    }
+    this.note('unverified', `${describe(a)}. Not confirmed: ${outcome.evidence}`)
+    this.metric({ ...m, outcome: 'unverified' })
   }
+}
+
+/** Compares before and after to decide whether a step did what it was meant to. Never repeats an action itself. */
+export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: ReturnType<typeof diff>, clicked?: Control): { ok: boolean | null; evidence: string } {
+  switch (a.kind) {
+    case 'open': {
+      const app = a.app.toLowerCase().replace(/:$/, '')
+      if (after.process.toLowerCase().includes(app) || after.windowTitle.toLowerCase().includes(app)) return { ok: true, evidence: `"${after.windowTitle || after.process}" is in front.` }
+      if (d.processChanged || d.titleChanged) return { ok: null, evidence: `a new window is in front ("${after.windowTitle}"), but its name does not match ${a.app}.` }
+      return { ok: false, evidence: `nothing new came to the front` }
+    }
+    case 'switch':
+      return d.processChanged || d.titleChanged || after.windowTitle.toLowerCase().includes(a.app.toLowerCase()) || after.process === a.app.toLowerCase()
+        ? { ok: true, evidence: `"${after.windowTitle}" is in front.` }
+        : { ok: false, evidence: 'the window did not come to the front' }
+    case 'type': {
+      const f = after.controls.find((c) => c.focused && typeof c.value === 'string')
+      if (f && typeof f.value === 'string') {
+        if (f.value.includes(a.text)) return { ok: true, evidence: `the field${f.name ? ` "${f.name}"` : ''} now contains the text.` }
+        const was = before.controls.find((c) => c.focused && c.value !== undefined)?.value ?? ''
+        return f.value === was ? { ok: false, evidence: 'the focused field did not change' } : { ok: null, evidence: 'the field changed, but not to exactly what I typed (autocomplete or formatting?)' }
+      }
+      return d.any ? { ok: null, evidence: 'the screen changed, but this field does not expose its text.' } : { ok: null, evidence: 'this field does not expose its text, and nothing visible changed.' }
+    }
+    case 'click': {
+      if (!d.any) return { ok: null, evidence: `no visible change after clicking "${clicked?.name ?? ''}".` }
+      const what = d.titleChanged ? `the window is now "${after.windowTitle}"` : d.appeared.length ? `${d.appeared.length} new control${d.appeared.length === 1 ? '' : 's'} appeared (${d.appeared.slice(0, 2).map((c) => c.name).join(', ')})` : d.disappeared.length ? `${d.disappeared.length} control${d.disappeared.length === 1 ? '' : 's'} closed` : 'the focus or state changed'
+      return { ok: true, evidence: `${what}.` }
+    }
+    case 'key':
+      return d.any ? { ok: true, evidence: 'the screen responded.' } : { ok: null, evidence: 'no visible change.' }
+    default:
+      return { ok: null, evidence: '' }
+  }
+}
+
+/** "Wait, actually only click Steel instead" becomes "click Steel". */
+export function stripFiller(t: string): string {
+  let s = t.trim()
+  for (let i = 0; i < 4; i++) s = s.replace(/^(wait|no|actually|stop|only|just|please|ok|okay|hold on|sorry)\b[,.!]?\s*/i, '')
+  return s.replace(/[,]?\s+(instead|please|only)[.!]?$/i, '').trim()
 }
 
 function centre(c: Control) { return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) } }
+function where(c: Control) { return `${c.y < 300 ? 'top' : c.y > 700 ? 'bottom' : 'middle'} ${c.x < 500 ? 'left' : c.x > 1100 ? 'right' : 'centre'}` }
 
-/** Best loose match for a spoken name: exact, then prefix, then contains. Smaller controls win ties. */
-export function findControl(controls: Control[], want: string): Control | null {
-  const score = (n: string) => {
-    const s = n.toLowerCase()
-    if (s === want) return 3
-    if (s.startsWith(want)) return 2
-    if (s.includes(want)) return 1
-    return 0
+const ACTIONABLE = new Set(['button', 'menuitem', 'link', 'tabitem', 'listitem', 'checkbox', 'radio', 'treeitem', 'combobox', 'edit'])
+/** Controls worth numbering: actionable, enabled, at least 6 px, not stacked on top of each other. */
+export function actionable(cs: Control[]): Control[] {
+  const out: Control[] = []
+  for (const c of cs) {
+    if (!ACTIONABLE.has(c.role) || c.enabled === false || c.w < 6 || c.h < 6 || c.password) continue
+    if (out.some((o) => Math.abs(o.x - c.x) < 6 && Math.abs(o.y - c.y) < 6)) continue
+    out.push(c)
+    if (out.length >= 99) break
   }
-  let best: Control | null = null
-  let bs = 0
-  for (const c of controls) {
-    const sc = score(c.name)
-    if (sc > bs || (sc === bs && sc > 0 && best && c.w * c.h < best.w * best.h)) { best = c; bs = sc }
-  }
-  return best
+  return out
 }
 
-/** A short text picture of the window, handed to the local model so it can plan against what is really there. */
+/** Best loose match for a spoken name, kept for callers that need one answer without asking. */
+export function findControl(controls: Control[], want: string): Control | null {
+  return locate(controls, want, 'click').best
+}
+
+/** A short text picture of the window, handed to the local model so it can plan against what is really there. Secrets are removed first. */
 export function summarize(s: ScreenInfo): string {
   const names = [...new Set(s.controls.map((c) => c.name.trim()).filter((n) => n && n.length < 60))].slice(0, 60)
-  return `Window: ${s.windowTitle} (${s.process})\nControls: ${names.join(' | ')}`
+  return redact(`Window: ${s.windowTitle} (${s.process})\nControls: ${names.join(' | ')}`)
 }

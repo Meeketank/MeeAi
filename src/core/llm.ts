@@ -9,11 +9,11 @@ export function isLoopback(url: string): boolean {
 }
 
 const SYSTEM = `You turn one instruction into a JSON array of steps for a Windows PC. Reply with JSON only.
-Step shapes: {"kind":"open","app":string} {"kind":"click","target":{"name":string}} {"kind":"type","text":string}
-{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string}
+Reply as {"steps": [...]}. Step shapes: {"kind":"open","app":string} {"kind":"click","target":{"name":string}} {"kind":"type","text":string}
+{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string} {"kind":"switch","app":string}
 Use short steps. Never invent passwords. Do not include steps that were not asked for.`
 
-const KINDS = new Set(['open', 'click', 'type', 'key', 'scroll', 'wait', 'annotate', 'say'])
+const KINDS = new Set(['open', 'click', 'type', 'key', 'scroll', 'wait', 'annotate', 'say', 'switch'])
 
 /** Keeps only well-formed steps so a confused model cannot smuggle in anything else. */
 export function validate(raw: unknown): Action[] {
@@ -31,12 +31,42 @@ export function validate(raw: unknown): Action[] {
       case 'wait': if (Number.isFinite(a.ms)) out.push({ kind: 'wait', ms: Math.min(Math.max(a.ms, 0), 30000) }); break
       case 'annotate': if (a.target && typeof a.target.name === 'string') out.push({ kind: 'annotate', target: { name: a.target.name }, label: String(a.label ?? a.target.name) }); break
       case 'say': if (typeof a.text === 'string') out.push({ kind: 'say', text: a.text }); break
+      case 'switch': if (typeof a.app === 'string') out.push({ kind: 'switch', app: a.app }); break
     }
   }
   return out
 }
 
+/**
+ * JSON schema handed to llama.cpp, which compiles it to a grammar so the model can only produce
+ * valid steps. This removes the most common failure of small models: broken or chatty output.
+ */
+export const STEP_SCHEMA = {
+  type: 'object',
+  properties: {
+    steps: {
+      type: 'array', maxItems: 40,
+      items: {
+        type: 'object',
+        properties: {
+          kind: { enum: ['open', 'click', 'type', 'key', 'scroll', 'wait', 'say', 'switch'] },
+          app: { type: 'string' }, text: { type: 'string' }, combo: { type: 'string' },
+          dy: { type: 'integer' }, ms: { type: 'integer' },
+          target: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+        },
+        required: ['kind'],
+      },
+    },
+  },
+  required: ['steps'],
+}
+
 export function extractJson(text: string): unknown {
+  try {
+    const whole = JSON.parse(text)
+    if (whole && Array.isArray(whole.steps)) return whole.steps
+    if (Array.isArray(whole)) return whole
+  } catch { /* fall through to a loose search */ }
   const m = text.match(/\[[\s\S]*\]/)
   if (!m) return null
   try { return JSON.parse(m[0]) } catch { return null }
@@ -51,7 +81,7 @@ export function localPlanner(baseUrl: string, notes: () => string[], fetcher: ty
       const res = await fetcher(`${baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ temperature: 0, max_tokens: 400, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: screen ? `On screen now:\n${screen}\n\nInstruction: ${text}` : text }] }),
+        body: JSON.stringify({ temperature: 0, max_tokens: 500, response_format: { type: 'json_object', schema: STEP_SCHEMA }, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: screen ? `On screen now:\n${screen}\n\nInstruction: ${text}` : text }] }),
         signal: AbortSignal.timeout(20000),
       })
       if (!res.ok) return null

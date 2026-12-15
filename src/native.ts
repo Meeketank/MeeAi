@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
-import type { Bridge, Button, Control, ScreenInfo } from './core/types'
+import type { Bridge, Button, Control, Mark, ScreenInfo, WindowInfo } from './core/types'
 import { MockBridge } from './core/mock'
 
 export const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -17,6 +17,9 @@ class TauriBridge implements Bridge {
   markOwnInput() { return invoke<void>('mark_own_input') }
   annotate(x: number, y: number, label: string) { return invoke<void>('annotate', { x, y, label }) }
   clearAnnotations() { return invoke<void>('clear_annotations') }
+  marks(marks: Mark[]) { return invoke<void>('annotate_marks', { marks }) }
+  windows() { return invoke<WindowInfo[]>('list_windows') }
+  focus(query: string) { return invoke<string>('focus_window', { query }) }
 }
 
 /** In a normal browser (design preview) there is no PC to control, so a pretend one is used. */

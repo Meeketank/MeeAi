@@ -13,6 +13,25 @@ pub struct Control {
     pub w: i32,
     pub h: i32,
     pub password: bool,
+    /// Stable automation id when the app provides one. Survives moves and relabels.
+    #[serde(default)]
+    pub id: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub focused: bool,
+    /// Current text of an editable field, if it exposes one. Never filled for password fields.
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+fn yes() -> bool { true }
+
+#[derive(Serialize, Clone, Debug)]
+pub struct WindowInfo {
+    pub title: String,
+    pub process: String,
+    pub minimized: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -84,7 +103,8 @@ mod imp {
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, TreeScope_Descendants};
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationValuePattern, TreeScope_Descendants, UIA_ValuePatternId};
+    use windows::Win32::Foundation::LPARAM;
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -217,16 +237,65 @@ mod imp {
                 if el.CurrentIsOffscreen().unwrap_or(BOOL(0)).as_bool() { continue }
                 let name = el.CurrentName().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
                 let password = el.CurrentIsPassword().unwrap_or(BOOL(0)).as_bool();
-                if name.is_empty() && !password { continue }
+                let editable = el.CurrentControlType().map(|c| c.0 == 50004).unwrap_or(false);
+                if name.is_empty() && !password && !editable { continue }
                 let r: RECT = el.CurrentBoundingRectangle().unwrap_or_default();
                 let (w, h) = (r.right - r.left, r.bottom - r.top);
                 if w <= 0 || h <= 0 { continue }
                 let role = role_name(el.CurrentControlType().map(|c| c.0).unwrap_or(0)).to_string();
-                controls.push(Control { name, role, x: r.left, y: r.top, w, h, password });
+                let id = el.CurrentAutomationId().map(|s| String::from_utf16_lossy(&s)).unwrap_or_default();
+                let enabled = el.CurrentIsEnabled().unwrap_or(BOOL(1)).as_bool();
+                let focused = el.CurrentHasKeyboardFocus().unwrap_or(BOOL(0)).as_bool();
+                let value = if password || role != "edit" { None } else {
+                    el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()
+                        .and_then(|v| v.CurrentValue().ok()).map(|b| String::from_utf16_lossy(&b))
+                        .map(|v| v.chars().take(400).collect())
+                };
+                controls.push(Control { name, role, x: r.left, y: r.top, w, h, password, id, enabled, focused, value });
             }
         }
         Ok(ScreenInfo { window_title: title, process, controls })
     }
+    unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
+        let out = &mut *(l.0 as *mut Vec<HWND>);
+        if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).map(|o| o.0.is_null()).unwrap_or(true) {
+            out.push(h);
+        }
+        BOOL(1)
+    }
+
+    fn top_windows() -> Vec<HWND> {
+        let mut v: Vec<HWND> = Vec::new();
+        unsafe { let _ = EnumWindows(Some(collect), LPARAM(&mut v as *mut _ as isize)); }
+        v
+    }
+
+    /// Visible top-level windows, front to back.
+    pub fn list_windows() -> Vec<WindowInfo> {
+        top_windows().into_iter()
+            .map(|h| WindowInfo { title: window_title(h), process: process_name(h), minimized: unsafe { IsIconic(h).as_bool() } })
+            .filter(|w| !w.title.is_empty() && w.process != "meeai" && w.title != "Program Manager")
+            .collect()
+    }
+
+    /// Brings the first window whose title or program matches to the front.
+    pub fn focus_window(query: &str) -> Result<String, String> {
+        let q = query.to_lowercase();
+        let h = top_windows().into_iter().find(|h| {
+            let t = window_title(*h).to_lowercase();
+            let p = process_name(*h).to_lowercase();
+            p != "meeai" && (p == q || t.contains(&q))
+        }).ok_or_else(|| format!("No open window matches \"{query}\"."))?;
+        unsafe {
+            if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); }
+            // Windows only lets the foreground app hand over focus; a harmless Alt tap satisfies that rule.
+            let _ = send(&[key_input(0x12, 0, KEYBD_EVENT_FLAGS(0)), key_input(0x12, 0, KEYEVENTF_KEYUP)]);
+            let _ = SetForegroundWindow(h);
+            let _ = BringWindowToTop(h);
+        }
+        Ok(window_title(h))
+    }
+
     /// Reads text straight from pixels with the OCR that ships with Windows. Used when an app
     /// (a remote desktop, a canvas, a game) exposes nothing through UI Automation.
     pub fn ocr_screen() -> Result<Vec<Control>, String> {
@@ -275,7 +344,7 @@ mod imp {
                     l = l.min(rc.X); t = t.min(rc.Y); r = r.max(rc.X + rc.Width); b = b.max(rc.Y + rc.Height);
                 }
                 if text.trim().is_empty() || r <= l { continue }
-                out.push(Control { name: text, role: "ocr".into(), x: l as i32, y: t as i32, w: (r - l) as i32, h: (b - t) as i32, password: false });
+                out.push(Control { name: text, role: "ocr".into(), x: l as i32, y: t as i32, w: (r - l) as i32, h: (b - t) as i32, password: false, id: String::new(), enabled: true, focused: false, value: None });
             }
             Ok(out)
         }
@@ -297,6 +366,8 @@ mod imp {
         Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] })
     }
     pub fn ocr_screen() -> Result<Vec<Control>, String> { Err(NO.into()) }
+    pub fn list_windows() -> Vec<WindowInfo> { vec![] }
+    pub fn focus_window(_: &str) -> Result<String, String> { Err(NO.into()) }
 }
 
 pub use imp::*;
