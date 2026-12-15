@@ -23,6 +23,8 @@ export interface Settings {
   speakReplies: boolean
   /** Say short status aloud while working ("Opening Word", "One moment"). */
   speakStatus: boolean
+  /** The built-in AI (llama.cpp + a small model on this PC) reads sentences the rules do not know. */
+  builtinAi: boolean
   hearAlways: boolean
   noteColor: string
   noteBackground: string
@@ -57,6 +59,7 @@ export const DEFAULTS: Settings = {
   pace: 100,
   speakReplies: false,
   speakStatus: true,
+  builtinAi: true,
   hearAlways: false,
   noteColor: '#ffffff',
   noteBackground: '#6d5ae6',

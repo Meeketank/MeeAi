@@ -8,10 +8,17 @@ export function isLoopback(url: string): boolean {
   } catch { return false }
 }
 
-const SYSTEM = `You turn one instruction into a JSON array of steps for a Windows PC. Reply with JSON only.
-Reply as {"steps": [...]}. Step shapes: {"kind":"open","app":string} {"kind":"click","target":{"name":string}} {"kind":"type","text":string}
-{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string} {"kind":"switch","app":string} {"kind":"read"}
-Use short steps. Never invent passwords. Do not include steps that were not asked for.`
+const SYSTEM = `You control a Windows PC for the person. Turn their instruction into steps. Reply with JSON only: {"steps": [...]}.
+Step shapes: {"kind":"open","app":string} {"kind":"switch","app":string} {"kind":"click","target":{"name":string}} {"kind":"type","text":string}
+{"kind":"key","combo":"Ctrl+S"} {"kind":"scroll","dy":number} {"kind":"wait","ms":number} {"kind":"say","text":string} {"kind":"read"}
+Rules: "open" is only for apps, websites (https://...) and Windows pages (ms-settings:...). To press something on screen, use "click" with its visible name.
+Use the app names the person said. Use Windows and app keyboard shortcuts when they are standard. Never send, delete, pay or buy. Never invent passwords. Only do what was asked.
+Examples:
+"can you get me a fresh word file" -> {"steps":[{"kind":"open","app":"word"},{"kind":"wait","ms":2500},{"kind":"key","combo":"Ctrl+N"}]}
+"make the text bigger" -> {"steps":[{"kind":"key","combo":"Ctrl+Shift+>"}]}
+"i want to see my bluetooth devices" -> {"steps":[{"kind":"open","app":"ms-settings:bluetooth"}]}
+"put the volume down a bit" -> {"steps":[{"kind":"key","combo":"VolumeDown"},{"kind":"key","combo":"VolumeDown"}]}
+"go to the bottom of the page" -> {"steps":[{"kind":"key","combo":"Ctrl+End"}]}`
 
 const KINDS = new Set(['open', 'click', 'type', 'key', 'scroll', 'wait', 'annotate', 'say', 'switch', 'read'])
 
@@ -50,7 +57,7 @@ export const STEP_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          kind: { enum: ['open', 'click', 'type', 'key', 'scroll', 'wait', 'say', 'switch'] },
+          kind: { enum: ['open', 'click', 'type', 'key', 'scroll', 'wait', 'say', 'switch', 'read'] },
           app: { type: 'string' }, text: { type: 'string' }, combo: { type: 'string' },
           dy: { type: 'integer' }, ms: { type: 'integer' },
           target: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
@@ -82,8 +89,8 @@ export function localPlanner(baseUrl: string, notes: () => string[], fetcher: ty
       const res = await fetcher(`${baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ temperature: 0, max_tokens: 500, response_format: { type: 'json_object', schema: STEP_SCHEMA }, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: screen ? `On screen now:\n${screen}\n\nInstruction: ${text}` : text }] }),
-        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ temperature: 0, max_tokens: 300, response_format: { type: 'json_object', schema: STEP_SCHEMA }, messages: [{ role: 'system', content: SYSTEM + rules }, { role: 'user', content: screen ? `On screen now:\n${screen}\n\nInstruction: ${text}` : text }] }),
+        signal: AbortSignal.timeout(30000),
       })
       if (!res.ok) return null
       const j = await res.json()

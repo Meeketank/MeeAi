@@ -1,5 +1,5 @@
 import { h, icon } from './dom'
-import { view, stop, pause, resume, answer, nextLesson, pick, installUpdate } from '../controller'
+import { view, stop, pause, resume, answer, nextLesson, pick, installUpdate, startBrain } from '../controller'
 import { settings, update } from '../store'
 import { suggestPlaybook } from '../core/skills'
 import { addPlaybook } from '../core/playbooks'
@@ -18,6 +18,11 @@ export function homeView(): HTMLElement {
       h('span', { class: 'porb' }), h('span', {}, view.updating || `${t('A new version of MeeAi is ready')} (build ${view.update.latest}).`),
       view.updating ? null : h('button', { class: 'btn primary small', onclick: () => void installUpdate() }, t('Update now')),
       view.updating ? null : h('button', { class: 'btn small', onclick: () => { view.update = null; document.getElementById('page')?.replaceChildren(homeView()) } }, t('Later'))) : null,
+    ['downloading', 'checking', 'starting', 'error'].includes(view.brain.state) ? h('div', { class: 'updatebar' },
+      h('span', { class: 'porb' }),
+      h('span', {}, view.brain.state === 'downloading' ? `${t('Setting up the built-in AI (one time, 1.1 GB)')}: ${view.brain.pct}%`
+        : view.brain.state === 'checking' ? t('Checking the built-in AI download...') : view.brain.state === 'starting' ? t('Starting the built-in AI...') : view.brain.error),
+      view.brain.state === 'error' ? h('button', { class: 'btn small', onclick: () => startBrain() }, t('Try again')) : null) : null,
     h('div', { class: 'hero' },
       orb(),
       active

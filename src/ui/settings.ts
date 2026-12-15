@@ -5,7 +5,7 @@ import { inTauri } from '../native'
 import { settings, update } from '../store'
 import { t } from '../i18n'
 import { invoke } from '@tauri-apps/api/core'
-import { checkUpdate, view } from '../controller'
+import { checkUpdate, startBrain, view } from '../controller'
 import { go } from '../nav'
 import { safetyView } from './safety'
 import { enginesView } from './engines'
@@ -62,12 +62,13 @@ function general(): HTMLElement {
       h('label', { class: 'field' }, 'Text size', (() => { const i = h('input', { type: 'range', min: 12, max: 28, value: s.noteSize }); i.addEventListener('input', () => update({ noteSize: Number(i.value) })); return i })())),
     h('div', { class: 'card' }, h('h3', {}, 'Background and voice'),
       check('Start MeeAi quietly when I sign in to Windows', autostart, (v) => { autostart = v; if (inTauri()) void (v ? enable() : disable()) }),
+      check(`Built-in AI on this PC for sentences I do not know yet (${view.brain.state === 'ready' ? 'ready' : view.brain.state === 'downloading' ? `downloading ${view.brain.pct}%` : view.brain.state})`, s.builtinAi, (v) => { update({ builtinAi: v }); if (v) startBrain(); else void invoke('brain_stop').catch(() => {}) }),
       check('Say what I am doing aloud ("Opening Word", "One moment, it is loading")', s.speakStatus, (v) => update({ speakStatus: v })),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
       check('Glow around the screen edge while listening or working', s.aura, (v) => update({ aura: v })),
       check('Live captions of what I hear and do', s.captions, (v) => update({ captions: v })),
-      h('p', { class: 'muted' }, 'Tap Ctrl+Alt+Space for the quick bar. Hold it to talk, release to send. Ctrl+Alt+M turns listening on or off.'),
+      h('p', { class: 'muted' }, 'Press Ctrl+Alt+Space to start listening and again to stop. Commands run as you say them.'),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),
     h('div', { class: 'card' }, h('h3', {}, 'About'),
       h('p', {}, `${BRAND.name} 0.1.0${build ? `, build ${build}` : ''}. Alternative name idea: ${BRAND.altName}.`),

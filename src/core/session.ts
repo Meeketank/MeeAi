@@ -93,6 +93,7 @@ export class Session {
     if (screen) parsed = parse(t, screenFallback(screen))
     if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, screen)
     const ctx = screen ? summarize(screen) : undefined
+    if (this.o.plan) this.tell('Let me think about that.')
     const planned = this.o.plan ? await this.o.plan(t, ctx).catch(() => null) : null
     if (planned?.length) return this.checkOpens(planned, screen)
     if (parsed.actions.length) {

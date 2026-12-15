@@ -43,6 +43,8 @@ export const view = {
   /** A newer build on GitHub, offered on Home. updating: the installer is downloading. */
   update: null as { latest: number; url: string; sha_url: string } | null,
   updating: '',
+  /** The built-in AI: off, downloading (pct), checking, starting, ready, error. */
+  brain: { state: 'off', pct: 0, error: '', url: '' },
 }
 
 let session: Session | null = null
@@ -92,7 +94,7 @@ function build(): Session {
     narrate: (text) => { caption(text, 'me'); if (settings().speakStatus) say(text) },
     trust: effectiveTrust,
     pace: () => settings().pace,
-    plan: (t, screen) => localPlanner(settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
+    plan: (t, screen) => localPlanner(view.brain.state === 'ready' ? view.brain.url : settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
     memory: { get: () => settings().memory, set: (m) => update({ memory: m }) },
     choose: (question, options) => new Promise<number>((res) => {
       view.choice = { question, options }
@@ -380,6 +382,17 @@ void bus.on<{ text: string; mode?: Mode }>('meeai://command', (p) => void run(p.
 void bus.on<{ ok: boolean }>('meeai://answer', (p) => answer(p.ok))
 
 /** CI runs the installed exe with MEEAI_SELFTEST set: do that task for real, report how it ended, quit. */
+/** Starts the built-in AI, downloading its model the first time. Progress shows on Home. */
+export function startBrain() {
+  if (inTauri() && settings().builtinAi) void invoke('brain_prepare').catch(() => {})
+}
+void bus.on<typeof view.brain>('meeai://brain', (b) => {
+  const was = view.brain.state
+  view.brain = b
+  if (b.state === 'ready' && was !== 'ready') caption('The built-in AI is ready.', 'me')
+  changed()
+})
+
 /** Opens the Windows page that fixes a voice problem, straight away (not as a task, so nothing pauses). */
 export const openFix = (page: string) => void bridge.openApp(page).catch(() => {})
 

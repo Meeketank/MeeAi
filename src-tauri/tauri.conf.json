@@ -78,6 +78,9 @@
         "installMode": "both",
         "displayLanguageSelector": false
       }
+    },
+    "resources": {
+      "llama/*": "llama/"
     }
   }
 }

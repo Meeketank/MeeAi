@@ -28,6 +28,17 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      # The built-in AI: llama.cpp's official Windows CPU build, pinned and checked, copied in as an app resource.
+      - name: Fetch llama.cpp server (b13343)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\llama.zip"
+          Invoke-WebRequest https://github.com/ggml-org/llama.cpp/releases/download/b13343/llama-b13343-bin-win-cpu-x64.zip -OutFile $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($h -ne '50C8D6C5DFB3960C738ADFC71FC16EEB7B95368C37032CD71F270AE54A24B4AB') { throw "llama.cpp zip checksum mismatch: $h" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\llama"
+          Copy-Item "$env:RUNNER_TEMP\llama\llama-server.exe", "$env:RUNNER_TEMP\llama\*.dll", "$env:RUNNER_TEMP\llama\LICENSE*" src-tauri/llama/
+          src-tauri/llama/llama-server.exe --version
       - run: npm run typecheck
       - run: npm test
       # Includes a smoke test of the real Windows paths (screen read, app list, launch) with time limits.
