@@ -4,6 +4,7 @@ import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdi
 import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
 import { isStopWord, parse } from './parser'
+import { spellFix } from './spell'
 import { trustFor, type TrustMap } from './trust'
 import { diff, fingerprint, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
 import { locate, nameScore } from './locate'
@@ -99,6 +100,14 @@ export class Session {
   /** Turns a sentence into steps: offline reader first, local model only for what it cannot read. */
   private async understand(t: string): Promise<Action[]> {
     let parsed = parse(t)
+    // Not read cleanly: misspelt command words are fixed, and MeeAi says what it understood so you can correct it.
+    const list = this.o.bridge.apps ? await this.o.bridge.apps().catch(() => []) : []
+    const unclear = (p: typeof parsed) => !p.actions.length || p.unknown.length > 0 || p.actions.some((a) => a.kind === 'open' && !direct(a.app) && list.length > 0 && !findApp(a.app, list).best)
+    if (unclear(parsed)) {
+      const sf = spellFix(t, list.map((a) => a.name))
+      const better = sf.fixes.length ? parse(sf.text) : null
+      if (better && !unclear(better)) { this.tell(`I read that as: ${sf.text}`); t = sf.text; parsed = better }
+    }
     if (parsed.actions.length && !parsed.unknown.length) return this.checkOpens(parsed.actions, null, t)
     // Not a known command: read it against what is on screen right now.
     const screen = await this.o.bridge.screen().catch(() => null)
