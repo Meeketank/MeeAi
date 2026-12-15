@@ -76,11 +76,13 @@
     "windows": {
       "nsis": {
         "installMode": "both",
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "resources": {
-      "llama/*": "llama/"
+      "llama/*": "llama/",
+      "whisper/*": "whisper/"
     }
   }
 }

@@ -3,6 +3,8 @@ import { h, icon, icons } from './ui/dom'
 import { BRAND } from './core/brand'
 import { inTauri } from './native'
 import { onChange, selfTest, startBrain } from './controller'
+import { setupScreen } from './ui/setup'
+import { invoke } from '@tauri-apps/api/core'
 import { settings, subscribe, update } from './store'
 import { homeView } from './ui/home'
 import { playbooksView } from './ui/playbooks'
@@ -20,6 +22,7 @@ const NAV = [
 type Id = (typeof NAV)[number][0]
 let page: Id = 'home'
 const app = document.getElementById('app')!
+let setupMode = false
 
 // Old page names land where their content lives now.
 function nav(id: string) {
@@ -33,8 +36,10 @@ setNav(nav)
 // Keeps this hidden window from being frozen while MeeAi works from the tray (with the browser flags in tauri.conf.json).
 void navigator.locks?.request('meeai-awake', () => new Promise(() => {}))
 if (inTauri()) void selfTest()
+// Run by the installer: only the model download screen, then close.
+if (inTauri()) void invoke<boolean>('setup_mode').then((on) => { if (on) { setupMode = true; setupScreen(app) } })
 // Started a little after the window so the first screen is not slowed down.
-if (inTauri()) setTimeout(startBrain, 3000)
+if (inTauri()) setTimeout(() => { if (!setupMode) startBrain() }, 3000)
 
 function titlebar() {
   const win = inTauri() ? getCurrentWindow() : null
@@ -48,6 +53,7 @@ function titlebar() {
 }
 
 function draw() {
+  if (setupMode) return
   if (!settings().onboarded) { app.replaceChildren(titlebar(), onboarding(() => { update({ onboarded: true }); draw() })); return }
   const active = NAV.find((n) => n[0] === page)!
   app.replaceChildren(
@@ -62,6 +68,7 @@ function draw() {
 
 // Views repaint themselves when the session or settings change; the nav only on navigation.
 function refresh() {
+  if (setupMode) return
   const el = document.getElementById('page')
   if (!el || !settings().onboarded) return
   const active = NAV.find((n) => n[0] === page)!

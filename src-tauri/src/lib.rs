@@ -174,6 +174,13 @@ fn engine_start(state: tauri::State<Engines>, name: String, exe: String, args: V
 
 #[tauri::command]
 fn brain_prepare(app: AppHandle) { brain::prepare(app) }
+/// The installer runs `meeai --setup` so the models download during install, in a visible window.
+#[tauri::command]
+fn setup_mode() -> bool { std::env::args().any(|a| a == "--setup") }
+#[tauri::command]
+fn setup_start(app: AppHandle) { brain::setup(app) }
+#[tauri::command]
+fn setup_done(app: AppHandle) { app.exit(0) }
 #[tauri::command]
 fn brain_status() -> brain::Brain { brain::status() }
 #[tauri::command]
@@ -275,7 +282,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
-            app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
+            app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(|app| {
             let h = app.handle();

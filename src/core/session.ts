@@ -71,7 +71,8 @@ export class Session {
     this.fresh = false
     await settle(this.o.bridge, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)
     const t0 = now()
-    while (!this.stopped && now() - t0 < 2000 && !(await this.o.bridge.screen()).controls.some((c) => c.focused)) await sleep(150)
+    // A text box with the keyboard focus; apps that draw their own text get 3 s and then are typed into anyway.
+    while (!this.stopped && now() - t0 < 3000 && !(await this.o.bridge.screen()).controls.some((c) => c.focused && (c.role === 'edit' || c.role === 'document'))) await sleep(150)
     await sleep(150)
   }
 

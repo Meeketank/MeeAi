@@ -44,7 +44,7 @@ export const view = {
   update: null as { latest: number; url: string; sha_url: string } | null,
   updating: '',
   /** The built-in AI: off, downloading (pct), checking, starting, ready, error. */
-  brain: { state: 'off', pct: 0, error: '', url: '' },
+  brain: { state: 'off', item: '', pct: 0, error: '', url: '', stt_url: '' },
 }
 
 let session: Session | null = null
@@ -251,6 +251,7 @@ function heard(text: string, final: boolean) {
 /** Local whisper when its server answers, otherwise the speech built into Windows (person's choice, 2026-12-15). */
 async function whisperUp(): Promise<boolean> {
   if (settings().speechEngine === 'windows') return false
+  if (view.brain.stt_url) return true
   if (settings().speechEngine === 'whisper') return true
   try { await fetch(settings().sttUrl, { signal: AbortSignal.timeout(600) }); return true } catch { return false }
 }
@@ -308,7 +309,7 @@ export async function setListening(on: boolean) {
   }
   engine = 'whisper'
   voice = new VoiceListener({
-    sttUrl: () => settings().sttUrl,
+    sttUrl: () => view.brain.stt_url || settings().sttUrl,
     language: () => settings().speechLang,
     onLevel: level,
     onError: (m) => { view.listening = false; voiceFail(m, /microphone|permission|NotAllowed/i.test(m) ? 'ms-settings:privacy-microphone' : '') },

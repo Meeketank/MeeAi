@@ -20,7 +20,7 @@ export function homeView(): HTMLElement {
       view.updating ? null : h('button', { class: 'btn small', onclick: () => { view.update = null; document.getElementById('page')?.replaceChildren(homeView()) } }, t('Later'))) : null,
     ['downloading', 'checking', 'starting', 'error'].includes(view.brain.state) ? h('div', { class: 'updatebar' },
       h('span', { class: 'porb' }),
-      h('span', {}, view.brain.state === 'downloading' ? `${t('Setting up the built-in AI (one time, 1.1 GB)')}: ${view.brain.pct}%`
+      h('span', {}, view.brain.state === 'downloading' ? `${t('Setting up the built-in AI and voice (one time)')}: ${view.brain.item}, ${view.brain.pct}%`
         : view.brain.state === 'checking' ? t('Checking the built-in AI download...') : view.brain.state === 'starting' ? t('Starting the built-in AI...') : view.brain.error),
       view.brain.state === 'error' ? h('button', { class: 'btn small', onclick: () => startBrain() }, t('Try again')) : null) : null,
     h('div', { class: 'hero' },

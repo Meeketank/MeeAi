@@ -147,3 +147,9 @@ html:has(> body.bar-body), .bar-body { background: transparent !important; overf
 .bar-btn.hot { background: linear-gradient(135deg, #6ee7ff, #a78bfa); color: #0b0d1a; box-shadow: 0 0 18px rgba(110,231,255,.55); }
 .bar-fix { margin: 8px 14px 0; padding: 10px 14px; border-radius: 14px; background: rgba(251,191,36,.14); color: #fde68a; display: flex; gap: 12px; align-items: center; font-size: 13px; }
 .bar-fix.hidden { display: none; } .bar-fix span { flex: 1; }
+
+/* Installer setup screen: one-time model download. */
+.setup { max-width: 520px; margin: 18vh auto 0; display: grid; gap: 12px; text-align: center; justify-items: center; }
+.setup .logo.big { width: 56px; height: 56px; }
+.setup-bar { width: 100%; height: 10px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+.setup-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #7c5cff, #36d1dc); transition: width .6s ease; }

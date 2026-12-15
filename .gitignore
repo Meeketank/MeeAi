@@ -4,3 +4,5 @@ src-tauri/target
 src-tauri/gen
 src-tauri/llama/*
 !src-tauri/llama/README.md
+src-tauri/whisper/*
+!src-tauri/whisper/README.md

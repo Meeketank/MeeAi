@@ -39,6 +39,23 @@ jobs:
           Expand-Archive $zip "$env:RUNNER_TEMP\llama"
           Copy-Item "$env:RUNNER_TEMP\llama\llama-server.exe", "$env:RUNNER_TEMP\llama\*.dll", "$env:RUNNER_TEMP\llama\LICENSE*" src-tauri/llama/
           src-tauri/llama/llama-server.exe --version
+      - name: Fetch whisper.cpp server (b5907)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\whisper.zip"
+          Invoke-WebRequest https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip -OutFile $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($h -ne 'ECCA07B277D943E9B9F4712856A144B857271A6B333104E511E1988E80DB582B') { throw "whisper.cpp zip checksum mismatch: $h" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\whisper"
+          Copy-Item "$env:RUNNER_TEMP\whisper\Release\whisper-server.exe", "$env:RUNNER_TEMP\whisper\Release\*.dll" src-tauri/whisper/
+          Remove-Item src-tauri/whisper/SDL2.dll -ErrorAction SilentlyContinue
+      # Both servers need the Visual C++ runtime; it goes beside them (app-local), so no separate install is needed.
+      - name: Add the Visual C++ runtime beside the servers
+        shell: pwsh
+        run: |
+          foreach ($d in 'llama', 'whisper') { Copy-Item C:\Windows\System32\msvcp140*.dll, C:\Windows\System32\vcruntime140*.dll "src-tauri/$d/" }
+          src-tauri/whisper/whisper-server.exe --help | Select-Object -First 2
+          if ($LASTEXITCODE -eq -1073741515) { throw 'whisper-server is missing a DLL' }
       - run: npm run typecheck
       - run: npm test
       # Includes a smoke test of the real Windows paths (screen read, app list, launch) with time limits.
