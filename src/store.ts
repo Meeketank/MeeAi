@@ -29,6 +29,9 @@ export interface Settings {
   memory: AppMemory
   /** Act on finished parts of a spoken sentence before it ends. */
   actWhileSpeaking: boolean
+  uiLang: 'en' | 'hi'
+  /** Language passed to the speech engine. auto lets it detect English or Hindi. */
+  speechLang: 'auto' | 'en' | 'hi'
 }
 
 export const DEFAULTS: Settings = {
@@ -51,6 +54,8 @@ export const DEFAULTS: Settings = {
   noteSize: 16,
   memory: {},
   actWhileSpeaking: true,
+  uiLang: 'en',
+  speechLang: 'auto',
 }
 
 const KEY = 'meeai.settings.v1'

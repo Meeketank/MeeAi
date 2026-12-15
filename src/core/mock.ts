@@ -25,6 +25,7 @@ export class MockBridge implements Bridge {
     const hit = this.controls.find((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)
     if (hit) this.effects[hit.name]?.(this)
   }
+  async drag(a: number, b: number, c: number, d: number) { this.calls.push(`drag:${a},${b}>${c},${d}`) }
   async typeText(t: string) {
     this.calls.push(`type:${t}`)
     const f = this.controls.find((c) => c.focused && c.value !== undefined)

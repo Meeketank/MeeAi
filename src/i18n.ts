@@ -1,0 +1,26 @@
+import { settings } from './store'
+
+/** Hindi text for the interface, keyed by the English text so missing entries fall back to English. */
+const HI: Record<string, string> = {
+  Home: 'होम', Live: 'लाइव', Playbooks: 'प्लेबुक', 'Rules and trust': 'नियम और भरोसा', Engines: 'इंजन', Activity: 'गतिविधि', Settings: 'सेटिंग्स', Skills: 'स्किल्स',
+  'What should I do?': 'मैं क्या करूँ?',
+  'Tell MeeAi what to do, for example: open notepad, then type "hello"': 'MeeAi को बताइए, जैसे: notepad खोलो फिर "नमस्ते" लिखो',
+  'Correct me or say stop': 'बदलाव बताइए या "रुको" कहिए',
+  'Do it': 'करो', 'Preview first': 'पहले दिखाओ', 'Teach me': 'मुझे सिखाओ', Go: 'चलो', Stop: 'रोको', Pause: 'रुको', Resume: 'फिर से शुरू',
+  Ready: 'तैयार', Working: 'काम चल रहा है', 'Waiting for you': 'आपका इंतज़ार', Paused: 'रुका हुआ', Done: 'हो गया', Stopped: 'रोका गया', 'Stopped by an error': 'गड़बड़ी से रुका',
+  'Right now': 'अभी', 'Summon me anywhere': 'कहीं से भी बुलाइए', 'Recent tasks': 'हाल के काम', 'Tasks you run show up here.': 'आपके काम यहाँ दिखेंगे।',
+  'Nothing is running.': 'अभी कुछ नहीं चल रहा।', 'Nothing running': 'कुछ नहीं चल रहा', Again: 'फिर से',
+  ' opens the quick bar': ' क्विक बार खोलता है', ' stops everything at once': ' सब कुछ तुरंत रोकता है',
+  'Hold to talk': 'बोलने के लिए दबाए रखें', 'Listening': 'सुन रहा हूँ', 'Thinking': 'सोच रहा हूँ',
+  'Your OK needed': 'आपकी मंज़ूरी चाहिए', 'Allow this once': 'इस बार करने दो', 'Skip it': 'छोड़ दो', 'Stop everything': 'सब रोको',
+  'Which one did you mean?': 'आपका मतलब कौन सा था?', 'None of these': 'इनमें से कोई नहीं',
+  'Done, next step': 'हो गया, अगला', 'End lesson': 'सीखना बंद करो',
+  'Every step I take is listed here as it happens.': 'मैं जो भी कदम उठाऊँगा, यहाँ दिखेगा।',
+  'checked on screen': 'स्क्रीन पर जाँचा', 'done, not confirmed': 'किया, पुष्टि नहीं', problem: 'समस्या', refused: 'मना किया',
+  'Start using MeeAi': 'MeeAi शुरू करें', Next: 'आगे', Back: 'पीछे',
+  'Enter to run, Shift+Enter to preview, Esc to close': 'Enter से चलाएँ, Shift+Enter से पहले देखें, Esc से बंद करें',
+  'Tell MeeAi what to do': 'MeeAi को बताइए क्या करना है',
+  Language: 'भाषा', 'Interface language': 'इंटरफ़ेस की भाषा', 'Speech language': 'बोलने की भाषा',
+}
+
+export const t = (en: string): string => (settings().uiLang === 'hi' ? HI[en] ?? en : en)

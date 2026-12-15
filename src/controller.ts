@@ -160,6 +160,7 @@ export async function setListening(on: boolean) {
   if (!on) { voice?.stop(); view.listening = false; view.level = 0; changed(); return }
   voice = new VoiceListener({
     sttUrl: () => settings().sttUrl,
+    language: () => settings().speechLang,
     onLevel: (l) => { view.level = l; changed() },
     onError: (m) => { view.voiceError = m; view.listening = false; changed() },
     onText: (text, final) => {

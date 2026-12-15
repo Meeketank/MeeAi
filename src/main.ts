@@ -13,6 +13,7 @@ import { activityView } from './ui/activity'
 import { settingsView } from './ui/settings'
 import { onboarding } from './ui/onboarding'
 import { setNav } from './nav'
+import { t } from './i18n'
 
 const NAV = [
   ['home', 'Home', 'home', homeView],
@@ -49,7 +50,7 @@ function draw() {
     titlebar(),
     h('div', { class: 'shell' },
       h('nav', { class: 'rail' }, NAV.map(([id, label, ic]) =>
-        h('button', { class: `nav ${id === page ? 'on' : ''}`, onclick: () => nav(id) }, icon(ic), h('span', {}, label)))),
+        h('button', { class: `nav ${id === page ? 'on' : ''}`, onclick: () => nav(id) }, icon(ic), h('span', {}, t(label))))),
       h('main', { class: 'page', id: 'page' }, active[3]()),
     ),
   )

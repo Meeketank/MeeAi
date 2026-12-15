@@ -342,6 +342,17 @@ export class Session {
         await b.annotate(target!.x, target!.y, a.target.name ?? '')
         await b.click(target!.x, target!.y, a.button ?? 'left', !!a.double)
         break
+      case 'drag': {
+        const from = await this.find({ kind: 'click', target: a.from }, screen)
+        const to = await this.find({ kind: 'click', target: a.to }, screen)
+        if (!from || !to) {
+          this.note('warn', `I could not find "${!from ? a.from.name : a.to.name}" on screen.`)
+          this.queue = []
+          return this.metric({ ...m, outcome: 'failed' })
+        }
+        await b.drag(from.x, from.y, to.x, to.y)
+        break
+      }
       case 'type': await b.typeText(a.text); break
       case 'key': await b.press(a.combo); break
       case 'scroll': await b.scroll(a.dy); break
@@ -430,6 +441,8 @@ export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: Retur
       const what = d.titleChanged ? `the window is now "${after.windowTitle}"` : d.appeared.length ? `${d.appeared.length} new control${d.appeared.length === 1 ? '' : 's'} appeared (${d.appeared.slice(0, 2).map((c) => c.name).join(', ')})` : d.disappeared.length ? `${d.disappeared.length} control${d.disappeared.length === 1 ? '' : 's'} closed` : 'the focus or state changed'
       return { ok: true, evidence: `${what}.` }
     }
+    case 'drag':
+      return d.any ? { ok: true, evidence: 'the screen changed after the drop.' } : { ok: null, evidence: 'no visible change after the drop.' }
     case 'key':
       return d.any ? { ok: true, evidence: 'the screen responded.' } : { ok: null, evidence: 'no visible change.' }
     default:

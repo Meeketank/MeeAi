@@ -78,6 +78,8 @@ pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
             "up" => 0x26,
             "right" => 0x27,
             "down" => 0x28,
+            "plus" | "=" => 0xBB,
+            "minus" | "-" => 0xBD,
             p if p.len() == 1 && p.as_bytes()[0].is_ascii_alphanumeric() => p.to_uppercase().as_bytes()[0] as u16,
             p if p.starts_with('f') && p[1..].parse::<u16>().map(|n| (1..=12).contains(&n)).unwrap_or(false) => 0x6F + p[1..].parse::<u16>().unwrap(),
             other => return Err(format!("I do not know the key \"{other}\".")),
@@ -184,6 +186,19 @@ mod imp {
             std::thread::sleep(std::time::Duration::from_millis(40));
         }
         Ok(())
+    }
+
+    /// Press, glide, release: the person sees the drag happen and can grab the mouse to cancel it.
+    pub fn drag(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<(), String> {
+        unsafe { let _ = SetCursorPos(x1, y1); }
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        send(&[mouse_input(MOUSEEVENTF_LEFTDOWN, 0)])?;
+        for i in 1..=24 {
+            unsafe { let _ = SetCursorPos(x1 + (x2 - x1) * i / 24, y1 + (y2 - y1) * i / 24); }
+            std::thread::sleep(std::time::Duration::from_millis(14));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        send(&[mouse_input(MOUSEEVENTF_LEFTUP, 0)])
     }
 
     fn window_title(h: HWND) -> String {
@@ -362,6 +377,7 @@ mod imp {
     pub fn press(combo: &str) -> Result<(), String> { parse_combo(combo)?; Err(NO.into()) }
     pub fn scroll(_: i32) -> Result<(), String> { Err(NO.into()) }
     pub fn click(_: i32, _: i32, _: bool, _: bool) -> Result<(), String> { Err(NO.into()) }
+    pub fn drag(_: i32, _: i32, _: i32, _: i32) -> Result<(), String> { Err(NO.into()) }
     pub fn screen_info() -> Result<ScreenInfo, String> {
         Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] })
     }

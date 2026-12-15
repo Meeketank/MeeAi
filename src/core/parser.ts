@@ -1,4 +1,5 @@
 import type { Action } from './types'
+import { fromHindi, HINDI_STOP } from './hindi'
 
 export interface Parsed {
   actions: Action[]
@@ -12,6 +13,16 @@ const APP_ALIASES: Record<string, string> = {
   explorer: 'explorer', 'file explorer': 'explorer', files: 'explorer', terminal: 'wt',
   cmd: 'cmd', powershell: 'powershell', code: 'code', 'vs code': 'code', outlook: 'outlook',
   settings: 'ms-settings:', 'task manager': 'taskmgr',
+}
+
+/** Everyday phrases that are really a shortcut. */
+const EVERYDAY: Record<string, string> = {
+  copy: 'Ctrl+C', paste: 'Ctrl+V', cut: 'Ctrl+X', undo: 'Ctrl+Z', redo: 'Ctrl+Y', 'select all': 'Ctrl+A', save: 'Ctrl+S',
+  'save as': 'Ctrl+Shift+S', 'new tab': 'Ctrl+T', 'close tab': 'Ctrl+W', 'new file': 'Ctrl+N', 'new window': 'Ctrl+N',
+  'new workbook': 'Ctrl+N', 'new document': 'Ctrl+N', find: 'Ctrl+F', print: 'Ctrl+P', refresh: 'F5', reload: 'F5',
+  'go back': 'Alt+Left', 'go forward': 'Alt+Right', 'maximize window': 'Win+Up', 'maximise window': 'Win+Up', maximize: 'Win+Up',
+  'minimize window': 'Win+Down', 'minimise window': 'Win+Down', minimize: 'Win+Down', 'show desktop': 'Win+D',
+  'switch window': 'Alt+Tab', 'next field': 'Tab', 'previous field': 'Shift+Tab', 'zoom in': 'Ctrl+Plus', 'zoom out': 'Ctrl+Minus',
 }
 
 const KEYWORDS: Record<string, string> = {
@@ -32,6 +43,10 @@ function combo(s: string): string {
 function clause(c: string): Action[] | null {
   const s = c.trim().replace(/[.!]+$/, '')
   let m: RegExpMatchArray | null
+  const k = EVERYDAY[s.toLowerCase().replace(/\s+(it|this|that|the file|the window|everything)$/, '')]
+  if (k) return [{ kind: 'key', combo: k }]
+  if ((m = s.match(/^close\s+(?:the\s+)?(.+?)(?:\s+window)?$/i)) && !/^(it|this|that|window)$/i.test(m[1])) return [{ kind: 'switch', app: cleanApp(m[1]) }, { kind: 'key', combo: 'Alt+F4' }]
+  if ((m = s.match(/^(?:drag|move)\s+(?:the\s+)?(.+?)\s+(?:to|onto|into|on)\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'drag', from: { name: tidy(m[1]) }, to: { name: tidy(m[2]) } }]
   if (/^(?:show|display)\s+(?:the\s+)?(?:numbers|marks|labels|hints)$/i.test(s)) return [{ kind: 'marks', show: true }]
   if (/^(?:hide|clear|remove)\s+(?:the\s+)?(?:numbers|marks|labels|hints)$/i.test(s)) return [{ kind: 'marks', show: false }]
   if ((m = s.match(/^(?:(double[- ]?click|right[- ]?click|click|tap|press|choose|pick)\s+)?(?:on\s+)?(?:number\s+|#)?(\d{1,3})$/i))) {
@@ -56,14 +71,15 @@ function clause(c: string): Action[] | null {
 }
 
 function tidy(s: string): string {
-  return s.replace(/\s+(button|icon|menu|option|tab|link|field)$/i, '').replace(/^["“']|["”']$/g, '').trim()
+  return s.replace(/\s+(button|icon|menu|option|tab|link|field|folder)$/i, '').replace(/^["“']|["”']$/g, '').trim()
 }
 
 /** Splits quoted text away first so "type 'a, then b'" stays whole. */
 export function parse(input: string): Parsed {
+  input = fromHindi(input)
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go|copy|paste|close|drag)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
@@ -77,5 +93,5 @@ export function parse(input: string): Parsed {
 
 /** Words that mean "interrupt me now" while a task is running. */
 export function isStopWord(s: string): boolean {
-  return /^(stop|cancel|abort|halt|wait|hold on|enough|no|undo that)\b/i.test(s.trim())
+  return /^(stop|cancel|abort|halt|wait|hold on|enough|no)\b/i.test(s.trim()) || HINDI_STOP.test(s.trim())
 }

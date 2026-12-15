@@ -40,16 +40,19 @@ export class Vad {
 
 export interface VoiceOptions {
   sttUrl: () => string
+  /** auto, en or hi. Passed to whisper.cpp so Hindi is transcribed in Devanagari. */
+  language?: () => string
   onText: (text: string, final: boolean) => void
   onLevel?: (level: number) => void
   onError?: (msg: string) => void
 }
 
-async function transcribe(url: string, audio: Float32Array): Promise<string> {
+async function transcribe(url: string, audio: Float32Array, language = 'auto'): Promise<string> {
   const form = new FormData()
   form.append('file', new Blob([encodeWav(audio) as BlobPart], { type: 'audio/wav' }), 'a.wav')
   form.append('response_format', 'json')
   form.append('temperature', '0')
+  form.append('language', language)
   const r = await fetch(`${url.replace(/\/$/, '')}/inference`, { method: 'POST', body: form })
   if (!r.ok) throw new Error('The speech engine did not answer.')
   const j = await r.json()
@@ -121,7 +124,7 @@ export class VoiceListener {
     if (this.busy || !this.vad.speaking) return
     this.busy = true
     try {
-      const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12))
+      const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12), this.o.language?.())
       if (t) this.o.onText(t, false)
     } catch { /* partials are best effort */ } finally { this.busy = false }
   }
@@ -131,7 +134,7 @@ export class VoiceListener {
     this.chunks = []
     if (audio.length < 16000 * 0.3) return
     try {
-      const t = await transcribe(this.o.sttUrl(), audio)
+      const t = await transcribe(this.o.sttUrl(), audio, this.o.language?.())
       if (t) this.o.onText(t, true)
     } catch (e) { this.o.onError?.(e instanceof Error ? e.message : 'Speech recognition failed.') }
   }
@@ -142,7 +145,8 @@ export function speak(text: string) {
   const synth = window.speechSynthesis
   if (!synth) return
   const u = new SpeechSynthesisUtterance(text)
-  const local = synth.getVoices().find((v) => v.localService && v.lang.startsWith('en'))
+  const lang = /[\u0900-\u097F]/.test(text) ? 'hi' : 'en'
+  const local = synth.getVoices().find((v) => v.localService && v.lang.startsWith(lang))
   if (!local) return
   u.voice = local
   u.rate = 1.05

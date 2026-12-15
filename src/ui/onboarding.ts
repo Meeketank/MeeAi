@@ -1,5 +1,6 @@
 import { h } from './dom'
 import { BRAND } from '../core/brand'
+import { t } from '../i18n'
 
 const STEPS: [string, string, string[]][] = [
   [`Meet ${BRAND.name}`, 'An assistant that lives in your tray and can use your PC for you, while you watch.', [
@@ -36,8 +37,8 @@ export function onboarding(done: () => void): HTMLElement {
       h('ul', { class: 'points' }, points.map((p) => h('li', {}, p))),
       h('div', { class: 'dots' }, STEPS.map((_, k) => h('i', { class: k === i ? 'on' : '' }))),
       h('div', { class: 'row center' },
-        i > 0 ? h('button', { class: 'btn', onclick: () => { i--; draw() } }, 'Back') : null,
-        h('button', { class: 'btn primary big', onclick: () => (i < STEPS.length - 1 ? (i++, draw()) : done()) }, i < STEPS.length - 1 ? 'Next' : 'Start using MeeAi')),
+        i > 0 ? h('button', { class: 'btn', onclick: () => { i--; draw() } }, t('Back')) : null,
+        h('button', { class: 'btn primary big', onclick: () => (i < STEPS.length - 1 ? (i++, draw()) : done()) }, i < STEPS.length - 1 ? t('Next') : t('Start using MeeAi'))),
     )
   }
   draw()

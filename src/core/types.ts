@@ -21,6 +21,7 @@ export type Action =
   | { kind: 'say'; text: string }
   | { kind: 'switch'; app: string }
   | { kind: 'marks'; show: boolean }
+  | { kind: 'drag'; from: Target; to: Target }
 
 export interface Control {
   name: string
@@ -70,6 +71,7 @@ export interface Bridge {
   ocr(): Promise<Control[]>
   openApp(app: string): Promise<void>
   click(x: number, y: number, button: Button, double: boolean): Promise<void>
+  drag(x1: number, y1: number, x2: number, y2: number): Promise<void>
   typeText(text: string): Promise<void>
   press(combo: string): Promise<void>
   scroll(dy: number): Promise<void>

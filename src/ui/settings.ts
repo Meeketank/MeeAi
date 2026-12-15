@@ -3,6 +3,7 @@ import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart'
 import { BRAND } from '../core/brand'
 import { inTauri } from '../native'
 import { settings, update } from '../store'
+import { t } from '../i18n'
 
 let autostart = false
 if (inTauri()) void isEnabled().then((v) => { autostart = v })
@@ -16,6 +17,11 @@ export function settingsView(): HTMLElement {
     i.addEventListener('input', () => update({ [k]: i.value } as never))
     return h('label', { class: 'field' }, label, i)
   }
+  const sel = (opts: string[][], value: string, fn: (v: string) => void) => {
+    const e = h('select', {}, opts.map(([v, l]) => h('option', { value: v, selected: v === value }, l)))
+    e.addEventListener('change', () => fn(e.value))
+    return e
+  }
   const check = (label: string, on: boolean, fn: (v: boolean) => void) => {
     const c = h('input', { type: 'checkbox', checked: on })
     c.addEventListener('change', () => fn(c.checked))
@@ -23,6 +29,11 @@ export function settingsView(): HTMLElement {
   }
   return h('section', {},
     h('h2', {}, 'Settings'),
+    h('div', { class: 'card' }, h('h3', {}, t('Language')),
+      h('div', { class: 'fields' },
+        h('label', { class: 'field' }, t('Interface language'), sel([['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.uiLang, (v) => { update({ uiLang: v as 'en' | 'hi' }); location.reload() })),
+        h('label', { class: 'field' }, t('Speech language'), sel([['auto', 'Auto: English and Hindi'], ['en', 'English'], ['hi', 'हिन्दी (Hindi)']], s.speechLang, (v) => update({ speechLang: v as 'auto' | 'en' | 'hi' })))),
+      h('p', { class: 'muted' }, 'Commands work in English, Hindi and Hinglish, typed or spoken: "notepad kholo phir namaste likho", "सेव पर क्लिक करो". For Hindi speech use a multilingual whisper model (ggml-small.bin, not .en). Spoken Hindi replies need the Hindi voice from Windows Settings, Time and language, Speech.')),
     h('div', { class: 'card' }, h('h3', {}, 'Speed'),
       h('label', { class: 'field' }, 'Pause between steps (faster on the left, easier to follow on the right)', pace),
       h('p', { class: 'muted' }, 'The pointer always glides so you can see where it goes and grab it.')),

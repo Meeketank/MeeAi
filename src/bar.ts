@@ -1,9 +1,10 @@
 import { bus, cmd } from './native'
 import { h, icon } from './ui/dom'
 import type { Ask } from './controller'
+import { t } from './i18n'
 
 const root = document.getElementById('bar')!
-const input = h('input', { class: 'bar-input', placeholder: 'Tell MeeAi what to do', autofocus: true, spellcheck: false })
+const input = h('input', { class: 'bar-input', placeholder: t('Tell MeeAi what to do'), autofocus: true, spellcheck: false })
 const status = h('div', { class: 'bar-status' }, 'Ready')
 const ask = h('div', { class: 'bar-ask hidden' })
 
@@ -28,7 +29,7 @@ root.append(
   ),
   status,
   ask,
-  h('div', { class: 'bar-hint' }, 'Enter to run, Shift+Enter to preview, Esc to close'),
+  h('div', { class: 'bar-hint' }, t('Enter to run, Shift+Enter to preview, Esc to close')),
 )
 
 bus.on('bar-focus', () => { input.focus(); input.select() })

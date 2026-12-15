@@ -1,9 +1,9 @@
 import type { Action, ScreenInfo, Verdict } from './types'
 
-const IRREVERSIBLE = /\b(delete|remove|erase|wipe|format|uninstall|empty|discard|permanently|shred|overwrite|reset)\b/i
-const OUTWARD = /\b(send|submit|post|publish|reply|forward|share|upload|tweet|email|mail)\b/i
-const MONEY = /\b(pay|payment|purchase|buy|checkout|order|transfer|donate|subscribe|place order|confirm order|withdraw|invest)\b/i
-const SENSITIVE_WINDOW = /(password|passcode|sign in|log ?in|banking|netbanking|bank|upi|payment|card number|cvv|otp|two-factor|2fa|credential|vault|keychain|wallet)/i
+const IRREVERSIBLE = /\b(delete|remove|erase|wipe|format|uninstall|empty|discard|permanently|shred|overwrite|reset|recycle bin|trash|bin)\b|हटाएं|हटाओ|मिटाएं|डिलीट/i
+const OUTWARD = /\b(send|submit|post|publish|reply|forward|share|upload|tweet|email|mail)\b|भेजें|भेजो|शेयर/i
+const MONEY = /\b(pay|payment|purchase|buy|checkout|order|transfer|donate|subscribe|place order|confirm order|withdraw|invest)\b|भुगतान|खरीदें|ऑर्डर/i
+const SENSITIVE_WINDOW = /(पासवर्ड|लॉग इन|लॉगिन|बैंक|password|passcode|sign in|log ?in|banking|netbanking|bank|upi|payment|card number|cvv|otp|two-factor|2fa|credential|vault|keychain|wallet)/i
 const DANGEROUS_KEYS = /^(shift\+delete|ctrl\+shift\+delete|alt\+f4|ctrl\+alt\+delete)$/i
 const RISKY_SHELL = /\b(rm\s+-rf|del\s+\/|rmdir|format\s+[a-z]:|shutdown|reg\s+delete|diskpart|remove-item)\b/i
 
@@ -23,6 +23,7 @@ export function describe(a: Action): string {
     case 'say': return `say "${a.text}"`
     case 'switch': return `switch to ${a.app}`
     case 'marks': return a.show ? 'show numbers on controls' : 'hide the numbers'
+    case 'drag': return `drag ${a.from.name ?? 'an item'} to ${a.to.name ?? 'a place'}`
   }
 }
 
@@ -57,6 +58,12 @@ export function assess(a: Action, screen: ScreenInfo): Verdict {
     if (IRREVERSIBLE.test(name)) return { risk: 'confirm', reason: `"${name}" may delete or change something permanently.` }
     if (OUTWARD.test(name)) return { risk: 'confirm', reason: `"${name}" sends something to other people.` }
     if (MONEY.test(name)) return { risk: 'confirm', reason: `"${name}" involves money or an order.` }
+  }
+
+  if (a.kind === 'drag') {
+    const to = a.to.name ?? ''
+    if (IRREVERSIBLE.test(to)) return { risk: 'confirm', reason: `Dropping onto "${to}" may delete something.` }
+    if (OUTWARD.test(to)) return { risk: 'confirm', reason: `Dropping onto "${to}" may send or share it.` }
   }
 
   if (a.kind === 'open' && RISKY_SHELL.test(a.app)) return { risk: 'confirm', reason: 'That is a risky command.' }

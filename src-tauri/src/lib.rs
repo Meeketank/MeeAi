@@ -36,6 +36,9 @@ async fn click(x: i32, y: i32, button: String, double: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
+async fn drag(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<(), String> { blocking(move || native::drag(x1, y1, x2, y2)).await? }
+
+#[tauri::command]
 async fn type_text(text: String) -> Result<(), String> { blocking(move || native::type_text(&text)).await? }
 
 #[tauri::command]
@@ -178,7 +181,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, click, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
