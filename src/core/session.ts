@@ -281,7 +281,10 @@ export class Session {
   private async open(app: string) {
     const b = this.o.bridge
     if (direct(app) || !b.apps || !b.launch) return b.openApp(app)
-    const { best, ambiguous } = findApp(app, await b.apps())
+    let found = findApp(app, await b.apps())
+    // Installed since the list was read: look again once.
+    if (!found.best) found = findApp(app, await b.apps(true))
+    const { best, ambiguous } = found
     let pick = best
     if (ambiguous.length > 1 && this.o.choose) {
       const i = await this.o.choose(`Which app did you mean by "${app}"?`, ambiguous.map((x) => x.name))

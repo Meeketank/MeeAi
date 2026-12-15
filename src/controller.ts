@@ -300,6 +300,8 @@ export async function installUpdate() {
   try { await invoke('update_install', { url: view.update.url, shaUrl: view.update.sha_url }) } catch (e) { view.updating = String(e); changed() }
 }
 if (inTauri()) setTimeout(() => void checkUpdate(), 4000)
+// Reading the Start menu takes a few seconds the first time; do it now so "open X" is instant later.
+if (inTauri()) setTimeout(() => void bridge.apps?.().catch(() => {}), 1500)
 
 // Hotkeys and the quick bar talk to this window through events.
 void bus.on<{ down: boolean }>('meeai://ptt', (p) => void (p.down ? holdStart() : holdEnd()))
