@@ -85,3 +85,17 @@ it('while speaking, an inbox waits for the draft that follows', () => {
   d.push('open notepad and type')
   expect(d.push('open notepad and type hi')).toEqual(['open notepad'])
 })
+
+it('questions and searches go to the web', () => {
+  const g = (q: string) => `https://www.google.com/search?q=${q}`
+  expect(parse('who is meeket tank').actions).toEqual([{ kind: 'open', app: g('who+is+meeket+tank') }])
+  expect(parse('what is the capital of france?').actions).toEqual([{ kind: 'open', app: g('what+is+the+capital+of+france') }])
+  expect(parse('search best phones under 20000 on chrome').actions).toEqual([{ kind: 'open', app: g('best+phones+under+20000'), in: 'chrome' }])
+  expect(parse('google weather in pune').actions[0]).toEqual({ kind: 'open', app: g('weather+in+pune') })
+  expect(parse('tell me about black holes').actions[0]).toEqual({ kind: 'open', app: g('black+holes') })
+  expect(parse('open chrome and google cricket score').actions).toEqual([{ kind: 'open', app: g('cricket+score'), in: 'chrome' }])
+  // Not taken from other rules.
+  expect(parse('what can you do').actions[0].kind).toBe('say')
+  expect(parse('search for budget in this page').actions[0]).toEqual({ kind: 'key', combo: 'Ctrl+F' })
+  expect(parse('search usb hubs on croma').actions[0]).toMatchObject({ kind: 'open' })
+})

@@ -45,6 +45,26 @@ function combo(s: string): string {
   return parts.map((p) => KEYWORDS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join('+')
 }
 
+const BROWSER = '(google chrome|chrome|microsoft edge|edge|firefox|brave|opera|vivaldi)'
+/**
+ * A question or a search for the web: "who is X", "what is the capital of France", "search best phones on chrome",
+ * "google X". Opens a Google search, in the browser named if there is one.
+ */
+export function webSearch(s: string): Action[] | null {
+  const m = s.trim().replace(/[?.!]+$/, '').match(new RegExp(`^(.+?)(?:\\s+(?:on|in|using|with)\\s+(?:the\\s+)?${BROWSER}(?:\\s+browser)?)?$`, 'i'))!
+  const [body, browser] = [m[1].trim(), m[2]?.toLowerCase()]
+  let q: string | null = null
+  let x: RegExpMatchArray | null
+  // A bare "search for X" stays a search inside the app in front, unless a browser is named.
+  const verbs = `search\\s+(?:the\\s+(?:web|internet|net)|online|google)|google|bing|look up|find out|do a (?:google |web )?search|browse${browser ? '|search' : ''}`
+  if ((x = body.match(new RegExp(`^(?:${verbs})\\s+(?:for\\s+|about\\s+|on\\s+)?(.+)$`, 'i')))) q = x[1]
+  else if ((x = body.match(/^(?:tell me|let me know|show me|explain|teach me)\s+(?:about|what|who|how|why|when|where)\s+(.+)$/i))) q = body.replace(/^(?:tell me|let me know|show me|explain|teach me)\s+(?:about\s+)?/i, '')
+  else if (/^(?:who|what|whats|what's|where|when|why|how|which|whose|whom|define|meaning of|is there|are there|latest|news|price of|how much|how many)\b/i.test(body) && body.split(/\s+/).length >= 2) q = body
+  if (!q || /^(?:this|it|that|here)$/i.test(q)) return null
+  const url = `https://www.google.com/search?q=${encodeURIComponent(q.trim()).replace(/%20/g, '+')}`
+  return [browser ? { kind: 'open', app: url, in: browser } : { kind: 'open', app: url }]
+}
+
 function clause(c: string): Action[] | null {
   const s = c.trim().replace(/[.!]+$/, '')
   let m: RegExpMatchArray | null
@@ -65,6 +85,8 @@ function clause(c: string): Action[] | null {
     return [{ kind: 'click', target: { mark: Number(m[2]) }, double: verb.startsWith('double'), button: verb.startsWith('right') ? 'right' : 'left' }]
   }
   if ((m = s.match(/^(?:switch|go|go back|return|come back)\s+to\s+(?:the\s+)?(.+?)(?:\s+window)?$/i))) return [{ kind: 'switch', app: cleanApp(m[1]).replace(/^(spreadsheet|workbook)$/, 'excel').replace(/^(document)$/, 'winword').replace(/^(browser)$/, 'msedge') }]
+  const web = webSearch(s)
+  if (web) return web
   if ((m = s.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+)$/i))) return [{ kind: 'open', app: cleanApp(m[1]) }]
   // "type hello in the search box", "enter my name in the Name field": click the field, then type.
   if ((m = s.match(/^(?:type|write|enter|fill)\s+["“']?(.+?)["”']?\s+(?:in|into|on)\s+(?:the\s+)?(.+?)\s+(box|field|bar)$/i)) || (m = s.match(/^(?:type|write|enter)\s+["“']?(.+?)["”']?\s+(?:in|into)\s+(?:the\s+)?(search|address bar|subject|to)$/i)))
@@ -101,7 +123,7 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b)|\s+(?=(?:(?:draft|compose|write|prepare)\s+(?:me\s+)?(?:an?\s+|the\s+)?|send\s+(?:me\s+)?an?\s+)(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|letter)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn|google|look up|tell me|find out)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b)|\s+(?=(?:(?:draft|compose|write|prepare)\s+(?:me\s+)?(?:an?\s+|the\s+)?|send\s+(?:me\s+)?an?\s+)(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|letter)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
@@ -118,7 +140,9 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
     // "open chrome and go to youtube": the site opens in that browser.
     const browser = prev?.kind === 'open' && /^(?:google chrome|chrome|microsoft edge|edge|msedge|firefox|brave|opera|vivaldi)$/i.test(prev.app) ? prev.app : null
     const goTo = restored.match(/^(?:go to|open|visit)\s+(.+)$/i)
-    if (browser && goTo && site(goTo[1])) { actions.pop(); r = [{ kind: 'open', app: site(goTo[1])!, in: browser }] }
+    if (browser && goTo && site(goTo[1])) r = [{ kind: 'open', app: site(goTo[1])! }]
+    // "open chrome and google X": any web link that follows a browser opens in that browser, in place of a blank window.
+    if (browser && r?.length === 1 && r[0].kind === 'open' && /^https?:/.test(r[0].app) && !r[0].in) { actions.pop(); r = [{ ...r[0], in: browser }] }
     if (r) actions.push(...r)
     else unknown.push(restored.trim())
   }

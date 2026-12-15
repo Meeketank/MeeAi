@@ -56,7 +56,7 @@ export function officeClause(raw: string): Action[] | null {
   if ((m = s.match(/^(?:search|look up)\s+(?:on\s+)?(google|youtube|wikipedia|amazon|flipkart|github|bing|maps)\s+(?:for\s+)?(.+)$/i)))
     return [{ kind: 'open', app: SITES[m[1].toLowerCase()](q(m[2])) }]
   // Any other site: a web search limited to it ("search usb hubs on croma", "find flights on makemytrip.com").
-  if ((m = s.match(/^(?:search|look up|find)\s+(?:for\s+)?(.+?)\s+(?:on|in)\s+([a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i)) && !/^(?:this|the|my|it|page|tab|pc|computer|excel|word|powerpoint|notepad|outlook|files?|folder|drive)$/i.test(m[2]))
+  if ((m = s.match(/^(?:search|look up|find)\s+(?:for\s+)?(.+?)\s+(?:on|in)\s+([a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i)) && !/^(?:this|the|my|it|page|tab|pc|computer|excel|word|powerpoint|notepad|outlook|files?|folder|drive|chrome|edge|firefox|brave|opera|vivaldi|browser)$/i.test(m[2]))
     return [{ kind: 'open', app: SITES.google(`${q(m[1])}+site%3A${(m[2].includes('.') ? m[2] : `${m[2]}.com`).toLowerCase()}`) }]
   if ((m = s.match(/^(?:go to|open|visit)\s+(?:the\s+)?(?:website\s+|site\s+)?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[\w./-]*)?)$/i)))
     return [{ kind: 'open', app: m[1].startsWith('http') ? m[1] : `https://${m[1]}` }]

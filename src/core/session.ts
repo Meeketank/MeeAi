@@ -356,6 +356,8 @@ export class Session {
 
   private async open(app: string) {
     const b = this.o.bridge
+    // A plan that "opens MeeAi" is a misread: MeeAi is already here.
+    if (/^mee\s*ai(?:\.exe)?$/i.test(app.trim())) { this.note('info', 'MeeAi is already open.'); return }
     this.tell(`Opening ${app}`)
     if (direct(app) || !b.apps || !b.launch) return b.openApp(app)
     let found = findApp(app, await b.apps())
