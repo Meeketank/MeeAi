@@ -512,7 +512,7 @@ export function check(a: Action, before: ScreenInfo, after: ScreenInfo, d: Retur
       if (f && typeof f.value === 'string') {
         if (f.value.includes(a.text)) return { ok: true, evidence: `the field${f.name ? ` "${f.name}"` : ''} now contains the text.` }
         const was = before.controls.find((c) => c.focused && c.value !== undefined)?.value ?? ''
-        return f.value === was ? { ok: false, evidence: 'the focused field did not change' } : { ok: null, evidence: 'the field changed, but not to exactly what I typed (autocomplete or formatting?)' }
+        return f.value === was ? { ok: false, evidence: 'the focused field did not change' } : { ok: null, evidence: `the field changed, but it shows "${f.value.slice(-80)}" (autocomplete or formatting?)` }
       }
       return d.any ? { ok: null, evidence: 'the screen changed, but this field does not expose its text.' } : { ok: null, evidence: 'this field does not expose its text, and nothing visible changed.' }
     }

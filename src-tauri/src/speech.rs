@@ -93,7 +93,7 @@ try {
   catch { [Console]::WriteLine('E|No microphone is available to the offline recognizer.'); exit 3 }
   [Console]::WriteLine('R|' + $ri.Culture.Name)
   while ($true) {
-    $r = $e.Recognize([TimeSpan]::FromSeconds(20))
+    try { $r = $e.Recognize([TimeSpan]::FromSeconds(20)) } catch { if ($env:MEEAI_WAV) { break } else { throw } }
     if ($r -and $r.Text) { [Console]::WriteLine('F|' + $r.Text) }
     elseif ($env:MEEAI_WAV) { break }
   }
