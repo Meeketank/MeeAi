@@ -7,6 +7,7 @@ import { redact } from './core/redact'
 import { localPlanner, localSeer, localWriter } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord, REDIRECT } from './core/parser'
+import { EchoGuard } from './core/echo'
 import { VoiceListener, speak, micMeter } from './core/voice'
 import { dictationCommand } from './core/dictation'
 import type { LogEntry, SessionState } from './core/types'
@@ -260,17 +261,22 @@ let lastWords = 0
 let settleTimer = 0
 
 /** Speaks, and remembers it so the microphone does not take MeeAi's own voice as a command. */
-let spoken = { text: '', at: 0 }
-function say(text: string) { spoken = { text: text.toLowerCase(), at: Date.now() }; speak(text) }
-const echo = (t: string) => {
-  const w = t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim()
-  return !!w && Date.now() - spoken.at < 4000 + spoken.text.length * 80 && spoken.text.replace(/[^\p{L}\p{N} ]/gu, '').includes(w)
+const guard = new EchoGuard()
+let utterance = 0
+function say(text: string) {
+  const mine = ++utterance
+  // An older sentence being cancelled must not end the guard for the newer one.
+  if (speak(text, () => { if (mine === utterance) guard.cut() })) guard.started(text)
 }
+/** Silences MeeAi at once: the person is about to talk, or has said stop. */
+function hush() { window.speechSynthesis?.cancel(); guard.cut() }
 
 /** One place for what was heard, whichever engine heard it. */
-function heard(text: string, final: boolean) {
+function heard(text: string, final: boolean, overlapped = false) {
   gotWords = true
-  if (echo(text)) return
+  // Holding the talk key means it is the person; otherwise MeeAi's own voice is thrown away.
+  if (!view.holding && guard.isMine(text, overlapped)) { if (final) committer.final(''); return }
+  if (isStopWord(text)) hush()
   view.heard = text
   caption(text, 'you')
   if (!final) {
@@ -411,6 +417,7 @@ async function startWhisper() {
     onLevel: level,
     onError: (m) => { view.listening = false; voiceFail(m, /microphone|permission|NotAllowed/i.test(m) ? 'ms-settings:privacy-microphone' : '') },
     onText: heard,
+    selfTalking: () => guard.talking(),
   })
   await voice.start()
   view.listening = !!voice.active
@@ -442,6 +449,7 @@ void bus.on<string>('meeai://speech-engine', (e) => caption(e === 'offline' ? 'L
 /** Push to talk from the quick bar or the mic button: listen only while held. */
 let holdStartedMic = false
 export async function holdStart() {
+  hush()
   if (!view.listening) { holdStartedMic = true; await setListening(true) }
   if (!view.listening) return
   view.holding = true

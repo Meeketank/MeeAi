@@ -52,7 +52,9 @@ export interface VoiceOptions {
   sttUrl: () => string
   /** auto, en or hi. Passed to whisper.cpp so Hindi is transcribed in Devanagari. */
   language?: () => string
-  onText: (text: string, final: boolean) => void
+  /** `overlapped`: MeeAi was talking while this was recorded. */
+  onText: (text: string, final: boolean, overlapped: boolean) => void
+  selfTalking?: () => boolean
   onLevel?: (level: number) => void
   onError?: (msg: string) => void
 }
@@ -99,6 +101,7 @@ export class VoiceListener {
   private partialTimer = 0
   private busy = false
   private holding = false
+  private overlapped = false
   /** The last 200 ms before speech was detected, so first syllables are not cut off. */
   private preroll: Float32Array[] = []
   active = false
@@ -135,6 +138,7 @@ export class VoiceListener {
   hold(on: boolean) {
     if (on === this.holding) return
     this.holding = on
+    this.overlapped = false
     clearInterval(this.partialTimer)
     if (on) {
       this.chunks = [...this.preroll]
@@ -146,13 +150,15 @@ export class VoiceListener {
     this.o.onLevel?.(Math.min(1, rms(f) * 12))
     this.preroll.push(f)
     if (this.preroll.length > 10) this.preroll.shift()
+    const self = !!this.o.selfTalking?.()
     if (this.holding) { this.chunks.push(f); return }
     const ev = this.vad.push(f)
     if (ev === 'start') {
       this.chunks = this.preroll.slice(0, -1)
+      this.overlapped = false
       this.partialTimer = window.setInterval(() => void this.partial(), 1100)
     }
-    if (this.vad.speaking || ev === 'end') this.chunks.push(f)
+    if (this.vad.speaking || ev === 'end') { this.chunks.push(f); this.overlapped ||= self }
     if (ev === 'end') { clearInterval(this.partialTimer); void this.final() }
   }
 
@@ -172,12 +178,13 @@ export class VoiceListener {
     this.busy = true
     try {
       const t = await transcribe(this.o.sttUrl(), this.snapshot().slice(-16000 * 12), this.o.language?.())
-      if (t) this.o.onText(t, false)
+      if (t) this.o.onText(t, false, this.overlapped)
     } catch { /* partials are best effort */ } finally { this.busy = false }
   }
 
   private async final() {
     const audio = this.snapshot()
+    const overlapped = this.overlapped
     this.chunks = []
     if (audio.length < 16000 * 0.3) return
     // A partial still running would make the final wait behind it.
@@ -186,7 +193,7 @@ export class VoiceListener {
       const t0 = performance.now()
       const t = await transcribe(this.o.sttUrl(), audio, this.o.language?.())
       this.lastMs = (performance.now() - t0) / Math.max(1, audio.length / 16000 / 3)
-      if (t) this.o.onText(t, true)
+      if (t) this.o.onText(t, true, overlapped)
     } catch (e) { this.o.onError?.(e instanceof Error ? e.message : 'Speech recognition failed.') }
   }
 }
@@ -219,17 +226,19 @@ export async function micMeter(onLevel: (l: number) => void): Promise<{ stop: ()
 }
 
 /** Speaks with a voice that is installed in Windows. Cloud voices are skipped so nothing leaves the PC. */
-export function speak(text: string) {
+export function speak(text: string, onEnd?: () => void): boolean {
   const synth = window.speechSynthesis
-  if (!synth) return
+  if (!synth) return false
   const u = new SpeechSynthesisUtterance(text)
   const lang = /[\u0900-\u097F]/.test(text) ? 'hi' : 'en'
   const voices = synth.getVoices()
   const local = voices.find((v) => v.localService && v.lang.startsWith(lang))
   // Voices load late on first use; an empty list means the default (installed) voice will speak.
-  if (voices.length && !local) return
+  if (voices.length && !local) return false
   if (local) u.voice = local; else u.lang = lang === 'hi' ? 'hi-IN' : 'en-US'
   u.rate = 1.05
   synth.cancel()
+  if (onEnd) u.onend = u.onerror = onEnd
   synth.speak(u)
+  return true
 }
