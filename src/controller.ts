@@ -6,7 +6,7 @@ import { cloudFetch } from './core/cloud'
 import { redact } from './core/redact'
 import { localPlanner, localSeer, localWriter } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
-import { isStopWord } from './core/parser'
+import { isStopWord, REDIRECT } from './core/parser'
 import { VoiceListener, speak, micMeter } from './core/voice'
 import { dictationCommand } from './core/dictation'
 import type { LogEntry, SessionState } from './core/types'
@@ -274,7 +274,12 @@ function heard(text: string, final: boolean) {
   view.heard = text
   caption(text, 'you')
   if (!final) {
-    if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) { stop(); return }
+    if (isStopWord(text) && !/\b(only|instead|actually|use)\b/i.test(text)) {
+      // "no..." or "wait..." mid-task holds still until the sentence is finished; "stop" stops at once.
+      if (view.state === 'running' && /^\s*(no|wait|hold on)\b/i.test(text)) pause()
+      else if (view.state !== 'paused' || !REDIRECT.test(text.trim())) stop()
+      return
+    }
     // Start on the finished parts of the sentence while the person is still talking.
     if (settings().actWhileSpeaking && !view.dictating) {
       for (const clause of committer.push(text)) void run(clause)
@@ -295,7 +300,10 @@ function heard(text: string, final: boolean) {
     return
   }
   clearTimeout(settleTimer)
-  const rest = settings().actWhileSpeaking ? committer.final(text) : text
+  // A change of mind goes to the task whole, not split into clauses.
+  const redirect = (view.state === 'running' || view.state === 'paused') && REDIRECT.test(text.trim())
+  if (redirect) committer.final('')
+  const rest = settings().actWhileSpeaking && !redirect ? committer.final(text) : text
   if (rest) void run(rest)
   changed()
 }

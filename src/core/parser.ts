@@ -164,6 +164,9 @@ export function dropFiller(clause: string): string {
 }
 
 /** Words that mean "interrupt me now" while a task is running. */
+/** "no, the other file" or "wait, open Excel": a change of mind mid-task, not a plain stop. "wait 5 seconds" is a command. */
+export const REDIRECT = /^(?:no|wait|hold on)\b[,.!]?\s+(?!\d|for\b|until\b|a (?:sec|second|moment|minute|bit)\b)\S/i
+
 export function isStopWord(s: string): boolean {
   return /^(stop|cancel|abort|halt|wait|hold on|enough|no)\b/i.test(s.trim()) || HINDI_STOP.test(s.trim())
 }

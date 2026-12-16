@@ -363,6 +363,11 @@ pub fn run() {
                     }
                 });
             }
+            // MeeAi's own windows stay out of screen captures, so it never reads or waits on itself.
+            for label in ["overlay", "bar"] {
+                if let Some(w) = app.get_webview_window(label) { let _ = w.set_content_protected(true); }
+            }
+            native::watch_screen(&AURA);
             // Esc twice within a second stops everything (idea from Freefall). Watched, never swallowed.
             #[cfg(windows)]
             {
