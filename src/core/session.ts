@@ -3,7 +3,7 @@ import { screenFallback } from './general'
 import type { Action, Bridge, Control, LogEntry, ScreenInfo, SessionState, Verdict } from './types'
 import { assess, describe } from './safety'
 import { checkRules, type Rule } from './rules'
-import { isStopWord, parse } from './parser'
+import { isStopWord, parse, REDIRECT } from './parser'
 import { spellFix } from './spell'
 import { trustFor, type TrustMap } from './trust'
 import { diff, fingerprint, settle, troubleAfter, SETTLE_DEFAULT, type SettleOptions } from './perception'
@@ -58,6 +58,7 @@ export class Session {
   private queue: Action[] = []
   private stopped = false
   private paused = false
+  private rethinking = false
   private running = false
   private pendingConfirm: ((ok: boolean) => void) | null = null
   private retries = 0
@@ -164,11 +165,24 @@ export class Session {
   async say(text: string): Promise<void> {
     const t = text.trim()
     if (!t) return
-    if (this.running && isStopWord(t) && !/\bdon'?t\b/i.test(t) && !/\b(instead|only|use|actually)\b/i.test(t)) return this.stop('You asked me to stop.')
-    const correction = this.running && /\b(instead|actually|change|rather|only|wait)\b/i.test(t)
-    const actions = await this.understand(correction ? stripFiller(t) : t)
-    if (!actions.length) return
-    if (correction) { this.queue = []; this.note('info', 'Changed course: the rest of the old plan is dropped.') }
+    const redirect = this.running && REDIRECT.test(t)
+    const rest = redirect ? stripFiller(t) : t
+    if (this.running && isStopWord(t) && !/\b(instead|only|use|actually)\b/i.test(t) && !(redirect && rest && !isStopWord(rest) && !/\bdon'?t\b/i.test(t))) {
+      if (!/\bdon'?t\b/i.test(t) || redirect) return this.stop('You asked me to stop.')
+    }
+    const correction = this.running && (redirect || /\b(instead|actually|change|rather|only|wait)\b/i.test(t))
+    // Nothing more of the old plan runs while the new instruction is being worked out.
+    if (correction) this.rethinking = true
+    let actions: Action[] = []
+    try { actions = await this.understand(correction ? stripFiller(t) : t) }
+    finally { this.rethinking = false }
+    if (!actions.length) { if (redirect) this.stop('I could not follow the change, so I stopped.'); return }
+    if (correction) {
+      if (this.stopped) return
+      this.queue = []
+      this.note('info', 'Changed course: the rest of the old plan is dropped.')
+      if (this.paused) this.resume()
+    }
     this.queue.push(...actions)
     this.note('info', `Plan: ${actions.map(describe).join(', ')}`)
     if (!this.running) void this.run()
@@ -278,15 +292,18 @@ export class Session {
     const max = this.o.maxSteps ?? 200
     try {
       await this.o.bridge.markOwnInput()
-      while (this.queue.length && !this.stopped) {
+      while ((this.queue.length || this.rethinking) && !this.stopped) {
         if (++steps > max) { this.note('warn', 'Step limit reached. Say continue if you want more.'); this.queue = []; break }
-        while (this.paused && !this.stopped) await sleep(50)
+        while ((this.paused || this.rethinking) && !this.stopped) await sleep(50)
         if (this.stopped) break
+        if (!this.queue.length) continue
         if (await this.o.bridge.userTookOver()) {
           await this.holdForPerson('You moved the mouse or typed, so I paused. Resume when you are ready.')
           if (this.stopped) break
         }
-        const a = this.queue.shift()!
+        // A stop can land while we were checking the mouse, emptying the queue.
+        const a = this.queue.shift()
+        if (!a || this.stopped) continue
         await this.step(a)
         if (a.kind !== 'wait' && this.queue.length) await sleep(this.o.pace?.() ?? 250)
       }

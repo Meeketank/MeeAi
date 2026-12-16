@@ -127,6 +127,24 @@ describe('session', () => {
   })
 })
 
+describe('redirect', () => {
+  const slow = () => { const b = new MockBridge(); const s = new Session({ bridge: b, rules: () => [], confirm: async () => true, pace: () => 40, settle: FAST }); return { b, s } }
+  it('"no, ..." drops the old plan and follows the new one', async () => {
+    const { b, s } = slow()
+    await s.say('type "a" then type "b" then type "c"')
+    await s.say('no, type "z"'); await done(s)
+    expect(b.calls).toContain('type:z')
+    expect(b.calls).not.toContain('type:c')
+  })
+  it('"no, stop" still stops', async () => {
+    const { b, s } = slow()
+    await s.say('type "a" then type "b"')
+    await s.say('no, stop'); await done(s)
+    expect(s.state).toBe('stopped')
+    expect(b.calls).not.toContain('type:b')
+  })
+})
+
 describe('llm', () => {
   it('only talks to this PC', () => {
     expect(isLoopback('http://127.0.0.1:8080')).toBe(true)

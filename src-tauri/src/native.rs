@@ -167,7 +167,7 @@ pub fn parse_combo(combo: &str) -> Result<(Vec<u16>, u16), String> {
 mod imp {
     use super::*;
     use std::os::windows::process::CommandExt;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
     use windows::core::{BOOL, PWSTR};
     use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
@@ -296,7 +296,65 @@ mod imp {
     }
 
     /// Starts the watcher thread once. Returns ms since the front app last changed, or None if hooks failed.
+    /// Time since the app last changed, going by both its UI events and the pixels of the live feed.
     pub fn ui_quiet_ms() -> Option<u64> {
+        let events = events_quiet_ms()?;
+        let live = now_ms().saturating_sub(LAST_FRAME.load(Ordering::Relaxed)) < 600;
+        Some(blend_quiet(events, live.then(|| now_ms().saturating_sub(LAST_PIXELS.load(Ordering::Relaxed)))))
+    }
+
+    static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
+    static LAST_PIXELS: AtomicU64 = AtomicU64::new(0);
+    /// The small picture the screen was read from, and what was read.
+    static READ: std::sync::Mutex<Option<(Vec<u8>, Vec<Control>)>> = std::sync::Mutex::new(None);
+
+    fn small_frame() -> Option<Vec<u8>> {
+        unsafe {
+            let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            if w <= 0 || h <= 0 { return None }
+            grab(w, h, 480, 270).ok()
+        }
+    }
+
+    /// The live feed: watches the screen while MeeAi is active and reads it as soon as it holds still,
+    /// so the text is already known when a step needs it. Frames stay in memory and are never saved or sent.
+    pub fn watch_screen(active: &'static std::sync::atomic::AtomicBool) {
+        std::thread::spawn(move || {
+            let mut last: Vec<u8> = Vec::new();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(125));
+                if !active.load(Ordering::SeqCst) || target().is_some() {
+                    if let Ok(mut r) = READ.lock() { *r = None }
+                    continue
+                }
+                let Some(frame) = small_frame() else { continue };
+                LAST_FRAME.store(now_ms(), Ordering::Relaxed);
+                if screen_changed(&last, &frame) { LAST_PIXELS.store(now_ms(), Ordering::Relaxed) }
+                let still = now_ms().saturating_sub(LAST_PIXELS.load(Ordering::Relaxed)) >= 300;
+                let unread = READ.lock().map(|r| r.as_ref().map_or(true, |(f, _)| *f != frame)).unwrap_or(false);
+                if still && unread {
+                    if let Ok(found) = read_screen() {
+                        if let Ok(mut r) = READ.lock() { *r = Some((frame.clone(), found)) }
+                    }
+                }
+                last = frame;
+            }
+        });
+    }
+
+    pub fn ocr_screen() -> Result<Vec<Control>, String> {
+        // The screen shows whatever is in front, not the background window.
+        if target().is_some() { return Ok(vec![]) }
+        // Already read by the live feed, and not one pixel of the small picture has moved since.
+        if let Some(now) = small_frame() {
+            if let Ok(r) = READ.lock() {
+                if let Some((f, found)) = r.as_ref() { if *f == now { return Ok(found.clone()) } }
+            }
+        }
+        read_screen()
+    }
+
+    fn events_quiet_ms() -> Option<u64> {
         if target().is_some() { return None }
         static STARTED: std::sync::Once = std::sync::Once::new();
         static OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -623,12 +681,10 @@ mod imp {
 
     /// Reads text straight from pixels with the OCR that ships with Windows. Used when an app
     /// (a remote desktop, a canvas, a game) exposes nothing through UI Automation.
-    pub fn ocr_screen() -> Result<Vec<Control>, String> {
+    fn read_screen() -> Result<Vec<Control>, String> {
         use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
         use windows::Media::Ocr::OcrEngine;
         use windows::Storage::Streams::DataWriter;
-        // The screen shows whatever is in front, not the background window.
-        if target().is_some() { return Ok(vec![]) }
         unsafe {
             let w = GetSystemMetrics(SM_CXSCREEN);
             let h = GetSystemMetrics(SM_CYSCREEN);
@@ -683,9 +739,37 @@ mod imp {
     pub fn list_windows() -> Vec<WindowInfo> { vec![] }
     pub fn focus_window(_: &str) -> Result<String, String> { Err(NO.into()) }
     pub fn ui_quiet_ms() -> Option<u64> { None }
+    pub fn watch_screen(_: &'static std::sync::atomic::AtomicBool) {}
 }
 
 pub use imp::*;
+
+/// More than a blinking caret: over 64 of the small picture's pixels differ (BGRA, 4 bytes each).
+pub fn screen_changed(a: &[u8], b: &[u8]) -> bool {
+    a.len() != b.len() || a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x != y).nth(64).is_some()
+}
+
+/// Pixels may hold a step back for at most 1.5 s past the last UI event, so a playing video never stalls a task.
+pub fn blend_quiet(events: u64, pixels: Option<u64>) -> u64 {
+    match pixels { Some(p) if events < 1500 => events.min(p), _ => events }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+    #[test]
+    fn caret_is_not_a_change_and_video_cannot_stall() {
+        let a = vec![0u8; 4000];
+        let mut b = a.clone();
+        b[..40].fill(9);
+        assert!(!screen_changed(&a, &b));
+        b[..400].fill(9);
+        assert!(screen_changed(&a, &b));
+        assert_eq!(blend_quiet(400, Some(50)), 50);
+        assert_eq!(blend_quiet(1600, Some(0)), 1600);
+        assert_eq!(blend_quiet(400, None), 400);
+    }
+}
 
 #[cfg(test)]
 mod tests {
