@@ -95,6 +95,11 @@ async fn press(combo: String) -> Result<(), String> { blocking(move || native::p
 async fn scroll(dy: i32) -> Result<(), String> { blocking(move || native::scroll(dy)).await? }
 
 #[tauri::command]
+async fn set_background(on: bool) -> Result<(), String> { blocking(move || native::set_background(on)).await? }
+#[tauri::command]
+async fn capture_screen() -> Result<native::Shot, String> { blocking(native::capture).await? }
+
+#[tauri::command]
 fn mark_own_input() { native::mark_own_input() }
 
 #[tauri::command]
@@ -323,7 +328,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over, set_background, capture_screen,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, set_listen_key, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])

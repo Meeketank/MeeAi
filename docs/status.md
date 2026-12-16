@@ -24,7 +24,7 @@ Honest status of every capability, as of version 0.1.0.
 | Fast screen read | Built | One cached UI Automation call per read instead of one call per property |
 | Read the screen aloud ("read this") | Built | UI text in reading order, OCR when the app exposes none |
 | Scroll until something appears | Built | Stops at the end of the page |
-| Charts, images, icons without names | Not supported | Needs a vision model; see improvements.md |
+| Icons and pictures without names | Partial | Built-in Qwen3.5 vision, primary monitor, always asks before clicking. Not on 32 GB+ PCs (text-only brain). Not yet tried on a real PC |
 
 ## Voice
 
@@ -51,6 +51,7 @@ Honest status of every capability, as of version 0.1.0.
 | Drag and drop | Built | `drag "A" to "B"` |
 | Open any installed app by name (Start menu, Store apps, desktop shortcuts), with typo tolerance and a question when two fit | Built | Get-StartApps plus a desktop scan; only listed apps can be launched |
 | Window switching | Built | |
+| Background mode (no pointer or keyboard) | Partial | Press buttons, tick boxes and fill text boxes through UI Automation. No shortcuts, scroll or drag. Not yet tried on a real PC |
 | Verified steps (checked, not confirmed, failed) | Built | Improvement 1 |
 | Recovery: wait, look again, scroll, OCR, then ask | Built | Bounded: 6 retries per task |
 | Ask when two controls look alike | Built | Improvement 2 |

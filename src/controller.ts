@@ -1,7 +1,7 @@
 import { Session, type StepMetric } from './core/session'
 import { ClauseCommitter } from './core/stream'
 import { parseRules, notes } from './core/rules'
-import { localPlanner, localWriter } from './core/llm'
+import { localPlanner, localSeer, localWriter } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord } from './core/parser'
 import { VoiceListener, speak, micMeter } from './core/voice'
@@ -44,7 +44,7 @@ export const view = {
   update: null as { latest: number; url: string; sha_url: string } | null,
   updating: '',
   /** The built-in AI: off, downloading (pct), checking, starting, ready, error. */
-  brain: { state: 'off', item: '', pct: 0, error: '', url: '', stt_url: '' },
+  brain: { state: 'off', item: '', pct: 0, error: '', url: '', stt_url: '', vision: false },
 }
 
 let session: Session | null = null
@@ -96,6 +96,12 @@ function build(): Session {
     trust: effectiveTrust,
     pace: () => settings().pace,
     plan: (t, screen) => localPlanner(view.brain.state === 'ready' ? view.brain.url : settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
+    see: async (want) => {
+      if (view.brain.state !== 'ready' || !view.brain.vision || !bridge.capture) return null
+      const shot = await bridge.capture()
+      const p = await localSeer(view.brain.url)(shot.data, want)
+      return p && { x: Math.round(p.x * shot.width), y: Math.round(p.y * shot.height) }
+    },
     memory: { get: () => settings().memory, set: (m) => update({ memory: m }) },
     choose: (question, options) => new Promise<number>((res) => {
       view.choice = { question, options }
@@ -182,6 +188,8 @@ export async function run(text: string, mode: Mode = 'do', playbookId?: string) 
   view.metrics = []
   view.state = 'running'
   publish()
+  // Set on every task, so switching the option off takes effect at once.
+  await bridge.background?.(settings().background).catch((e) => caption(String(e), 'me'))
   if (mode === 'preview') await session.preview(sentence)
   else if (mode === 'teach')
     await session.teach(sentence, (step, n, total) => new Promise<boolean>((res) => { view.lesson = { step, n, total }; lessonResolve = res; publish() }))

@@ -25,6 +25,8 @@ export interface Settings {
   speakStatus: boolean
   /** The built-in AI (llama.cpp + a small model on this PC) reads sentences the rules do not know. */
   builtinAi: boolean
+  /** Work inside the window behind MeeAi without moving the pointer. */
+  background: boolean
   hearAlways: boolean
   noteColor: string
   noteBackground: string
@@ -62,6 +64,7 @@ export const DEFAULTS: Settings = {
   speakReplies: false,
   speakStatus: true,
   builtinAi: true,
+  background: false,
   hearAlways: false,
   noteColor: '#ffffff',
   noteBackground: '#6d5ae6',

@@ -63,6 +63,7 @@ function general(): HTMLElement {
     h('div', { class: 'card' }, h('h3', {}, 'Background and voice'),
       check('Start MeeAi quietly when I sign in to Windows', autostart, (v) => { autostart = v; if (inTauri()) void (v ? enable() : disable()) }),
       check(`Built-in AI on this PC for sentences I do not know yet (${view.brain.state === 'ready' ? 'ready' : view.brain.state === 'downloading' ? `downloading ${view.brain.pct}%` : view.brain.state})`, s.builtinAi, (v) => { update({ builtinAi: v }); if (v) startBrain(); else void invoke('brain_stop').catch(() => {}) }),
+      check('Work in the background: use the window behind me without taking your mouse (buttons and text boxes only)', s.background, (v) => update({ background: v })),
       check('Say what I am doing aloud ("Opening Word", "One moment, it is loading")', s.speakStatus, (v) => update({ speakStatus: v })),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
