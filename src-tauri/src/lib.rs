@@ -116,6 +116,21 @@ fn fit_overlay(w: &WebviewWindow) {
 
 static AURA: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
+/// The listen key; the person can change it in Settings.
+static LISTEN_KEY: std::sync::Mutex<Option<Shortcut>> = std::sync::Mutex::new(None);
+
+/// Sets a new listen key ("Ctrl+Shift+K"). The old one stays if the new one is taken by another app.
+#[tauri::command]
+fn set_listen_key(app: AppHandle, combo: String) -> Result<(), String> {
+    let new: Shortcut = combo.replace(' ', "").parse().map_err(|_| format!("\"{combo}\" is not a key combination I can use."))?;
+    if new.mods.is_empty() { return Err("Use at least one of Ctrl, Alt, Shift or Win with the key, so typing never triggers it.".into()) }
+    let old = *LISTEN_KEY.lock().unwrap();
+    if old == Some(new) { return Ok(()) }
+    app.global_shortcut().register(new).map_err(|_| format!("{combo} is already used by another app. Pick another."))?;
+    if let Some(o) = old { let _ = app.global_shortcut().unregister(o); }
+    *LISTEN_KEY.lock().unwrap() = Some(new);
+    Ok(())
+}
 
 /// The glowing screen edge that shows MeeAi is listening or working. Purely visual, ignores the mouse.
 #[tauri::command]
@@ -292,7 +307,7 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, ev| {
                     // Listen key: press once to start listening, again to stop. Only the top pill shows; typing is in the main window.
-                    if *sc == summon_key {
+                    if Some(*sc) == *LISTEN_KEY.lock().unwrap() {
                         if ev.state() == ShortcutState::Pressed {
                             if HELD.swap(true, Ordering::SeqCst) { return; } // key repeat
                             let _ = app.emit("meeai://listen-toggle", ());
@@ -310,12 +325,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
-            app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
+            app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, set_listen_key, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(move |app| {
             let h = app.handle();
             let taken: Vec<&str> = [(summon_key, "Ctrl+Alt+Space"), (stop_key, "Ctrl+Alt+X"), (listen_key, "Ctrl+Alt+M")]
                 .into_iter().filter(|(k, _)| h.global_shortcut().register(*k).is_err()).map(|(_, n)| n).collect();
+            if !taken.contains(&"Ctrl+Alt+Space") { *LISTEN_KEY.lock().unwrap() = Some(summon_key); }
             if !taken.is_empty() { log_problem(&format!("These keys are used by another app, so MeeAi cannot use them: {}", taken.join(", "))); }
             let open = MenuItem::with_id(h, "open", "Open MeeAi", true, None::<&str>)?;
             let talk = MenuItem::with_id(h, "talk", "Ask something (tap Ctrl+Alt+Space, hold to talk)", true, None::<&str>)?;
@@ -346,6 +362,26 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // MeeAi is a local app asking for its own microphone: allow it inside the window, so voice never waits
+            // on a permission prompt hidden behind other windows. Windows' own privacy switch still applies.
+            #[cfg(windows)]
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.with_webview(|wv| unsafe {
+                    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+                    use webview2_com::PermissionRequestedEventHandler;
+                    let Ok(core) = wv.controller().CoreWebView2() else { return };
+                    let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                        if let Some(args) = args {
+                            let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                            args.PermissionKind(&mut kind)?;
+                            if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE { args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?; }
+                        }
+                        Ok(())
+                    }));
+                    let mut token = 0i64;
+                    if core.add_PermissionRequested(&handler, &mut token).is_err() { log_problem("Could not set up the microphone permission."); }
+                });
+            }
             // Started at sign-in with --background: stay in the tray, no window.
             if !std::env::args().any(|a| a == "--background") { show_main_window(h); }
             Ok(())

@@ -1894,6 +1894,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
+ "webview2-com",
  "windows 0.101.0",
 ]
 

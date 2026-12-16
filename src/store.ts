@@ -42,6 +42,8 @@ export interface Settings {
   speechLang: 'auto' | 'en' | 'hi'
   /** auto: local whisper when it runs, else Windows speech. */
   speechEngine: 'auto' | 'windows' | 'whisper'
+  /** The key that starts and stops listening. */
+  listenKey: string
 }
 
 export const DEFAULTS: Settings = {
@@ -71,6 +73,7 @@ export const DEFAULTS: Settings = {
   captions: true,
   speechLang: 'auto',
   speechEngine: 'auto',
+  listenKey: 'Ctrl+Alt+Space',
 }
 
 const KEY = 'meeai.settings.v1'

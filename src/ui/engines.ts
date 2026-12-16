@@ -2,6 +2,7 @@ import { h } from './dom'
 import { cmd, bridge, inTauri } from '../native'
 import { isLoopback, splitArgs } from '../core/llm'
 import { settings, update } from '../store'
+import { view, startBrain } from '../controller'
 
 let status: Record<string, boolean> = {}
 let note = ''
@@ -36,12 +37,28 @@ function engineCard(key: 'llm' | 'stt', title: string, blurb: string, weak: stri
   )
 }
 
+/** The built-in brain and voice: real state from the app, nothing to fill in. */
+function builtinCard() {
+  const b = view.brain
+  const label = b.state === 'ready' ? 'Ready' : b.state === 'downloading' ? `Downloading ${b.pct}%` : b.state === 'error' ? 'Stopped' : b.state === 'off' ? 'Off' : 'Starting'
+  const cls = b.state === 'ready' ? 'running' : b.state === 'error' ? 'failed' : 'idle'
+  return h('div', { class: 'card' },
+    h('div', { class: 'rowitem' }, h('h3', {}, 'Built-in brain and voice'), h('span', { class: `pill ${cls}` }, h('i'), label)),
+    h('p', { class: 'muted' }, b.state === 'ready' ? `Brain: ${b.item}. Voice: ${b.stt_url ? 'MeeAi private voice (Whisper) is running.' : 'Windows speech (the private voice did not start).'}` : b.error || 'MeeAi starts its brain and voice by itself.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', onclick: () => { startBrain(); note = 'Restarting the built-in brain and voice.'; repaint() } }, 'Restart'),
+      h('button', { class: 'btn', onclick: async () => {
+        const ok = await Promise.all([b.url ? ping(b.url, '/health') : false, b.stt_url ? ping(b.stt_url, '/') : false])
+        note = `Brain ${ok[0] ? 'answers' : 'does not answer'}. Private voice ${ok[1] ? 'answers' : 'does not answer'}.`; repaint() } }, 'Test')),
+  )
+}
+
 export function enginesView(): HTMLElement {
   const root = h('section', {})
   const draw = () => {
     root.replaceChildren(
       h('h2', {}, 'Engines'),
-      h('p', { class: 'muted' }, 'Everything below runs on this PC. Nothing is uploaded and nothing is downloaded for you. You choose and place the files.'),
+      h('p', { class: 'muted' }, 'Everything below runs on this PC. Nothing is uploaded.'),
       h('div', { class: 'card' },
         h('div', { class: 'rowitem' }, h('h3', {}, 'Reading the screen'), h('span', { class: 'pill done' }, h('i'), 'Built in')),
         h('p', { class: 'muted' }, 'Windows UI Automation gives the exact name and place of buttons, fields, menus and tables. Windows OCR reads text in apps that expose nothing. No model needed.'),
@@ -49,8 +66,13 @@ export function enginesView(): HTMLElement {
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => {
           try { const s = await bridge.screen(); const o = await bridge.ocr().catch(() => []); note = `Controls seen in the front window: ${s.controls.length}. Text lines found by OCR: ${o.length}.` } catch (e) { note = String(e) } repaint() } }, 'Test reading')),
       ),
-      engineCard('llm', 'Brain (optional)', 'A small local language model (GGUF) served by llama.cpp turns free-form requests into steps. Without it, MeeAi understands short step-by-step commands.', 'Weaker than a cloud model: keep tasks short and use Preview first. A 3 to 8 billion parameter model is the practical range.', '/health'),
-      engineCard('stt', 'Voice (optional)', 'whisper.cpp turns your speech into text. It listens continuously, so you can interrupt by saying stop.', 'Accuracy drops with noise and strong accents. Use a small.en or larger model.', '/'),
+      builtinCard(),
+      h('details', { class: 'card' },
+        h('summary', {}, 'Use your own engines instead (advanced)'),
+        h('p', { class: 'muted' }, 'Only needed if you want a different model. MeeAi already runs its own brain and voice.'),
+        engineCard('llm', 'Your brain engine', 'A language model (GGUF) served by llama.cpp.', 'Leave empty to use the built-in brain.', '/health'),
+        engineCard('stt', 'Your voice engine', 'whisper.cpp server.', 'Leave empty to use the built-in voice.', '/'),
+      ),
       ...(note ? [h('div', { class: 'toast' }, note)] : []),
     )
   }

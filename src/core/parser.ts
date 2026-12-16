@@ -34,7 +34,7 @@ const KEYWORDS: Record<string, string> = {
 }
 
 function cleanApp(s: string): string {
-  const key = s.trim().toLowerCase().replace(/^(the|my)\s+/, '').replace(/\s+(app|application|program)$/, '')
+  const key = s.trim().toLowerCase().replace(/^(the|my)\s+/, '').replace(/\s+(app|application|program|browser|web browser)$/, '')
   const bare = key.replace(/^(?:microsoft|ms)\s+(?:office\s+)?/, '')
   if (APP_ALIASES[bare]) return APP_ALIASES[bare]
   return APP_ALIASES[key] ?? key
@@ -93,7 +93,8 @@ function clause(c: string): Action[] | null {
     return [{ kind: 'click', target: { name: m[2], role: 'edit' } }, { kind: 'type', text: m[1] }]
   if ((m = s.match(/^(?:type|write|enter)\s+["“'](.+)["”']$/i)) || (m = s.match(/^(?:type|write|enter)\s+(.+)$/i)))
     return [{ kind: 'type', text: m[1] }]
-  if ((m = s.match(/^search(?: for)?\s+(.+)$/i))) return [{ kind: 'key', combo: 'Ctrl+L' }, { kind: 'type', text: m[1] }, { kind: 'key', combo: 'Enter' }]
+  // The app's own search box (WhatsApp, Outlook, Settings, a browser page): clicked by its name, then the words.
+  if ((m = s.match(/^(?:search|find|look)(?: for)?\s+(.+)$/i))) return [{ kind: 'click', target: { name: 'Search', role: 'edit' } }, { kind: 'type', text: m[1] }, { kind: 'wait', ms: 600 }, { kind: 'key', combo: 'Enter' }]
   if ((m = s.match(/^(?:press|hit)\s+(.+)$/i))) return [{ kind: 'key', combo: combo(m[1]) }]
   if ((m = s.match(/^double[- ]?click(?: on)?\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'click', target: { name: tidy(m[1]) }, double: true }]
   if ((m = s.match(/^right[- ]?click(?: on)?\s+(?:the\s+)?(.+)$/i))) return [{ kind: 'click', target: { name: tidy(m[1]) }, button: 'right' }]
@@ -113,7 +114,7 @@ function tidy(s: string): string {
 /** Splits quoted text away first so "type 'a, then b'" stays whole. */
 /** fallback reads a clause the rules do not know, using what is on screen (see general.ts). */
 export function parse(input: string, fallback?: (clause: string) => Action[] | null): Parsed {
-  input = fromHindi(input)
+  input = fromHindi(input).replace(/\b(?:broswer|browzer|brouser|browswer|bowser|brwoser|borwser)\b/gi, 'browser')
   // A table or a list of slide points uses ; between rows, so everything after its keyword stays one clause.
   const block = input.match(/^(.*?)(?:,?\s+(?:then|and then)\s+|^)((?:enter|make|create|type)\s+(?:a\s+)?table\s*:?.+|(?:add|write)\s+(?:slide\s+)?(?:text|points?|bullets?)\s+.+)$/is)
   if (block) {
@@ -123,7 +124,7 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
   }
   const quoted: string[] = []
   const masked = input.replace(/["“]([^"”]*)["”]/g, (_, q) => { quoted.push(q); return `"\u0000${quoted.length - 1}\u0000"` })
-  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn|google|look up|tell me|find out)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b)|\s+(?=(?:(?:draft|compose|write|prepare)\s+(?:me\s+)?(?:an?\s+|the\s+)?|send\s+(?:me\s+)?an?\s+)(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|letter)\b))/i).filter((p) => p.trim())
+  const parts = masked.split(/\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn|google|look up|tell me|find out|find)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|write|press|scroll|wait|search|switch|go|copy|paste|close|drag|play|send|make|draft|save)\b)|\s+(?=(?:(?:draft|compose|write|prepare)\s+(?:me\s+)?(?:an?\s+|the\s+)?|send\s+(?:me\s+)?an?\s+)(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|letter)\b))/i).filter((p) => p.trim())
   const actions: Action[] = []
   const unknown: string[] = []
   for (const p of parts) {
@@ -137,6 +138,11 @@ export function parse(input: string, fallback?: (clause: string) => Action[] | n
       if (r[0].kind === 'open' && inbox.in) r = [{ ...r[0], in: inbox.in }]
       actions.pop()
     }
+    // "open whatsapp and find neel shah": right after opening an app, find/search means its own search box.
+    const app = prev && (prev.kind === 'open' || prev.kind === 'switch') && !/^(?:https?:|mailto:|ms-|shell:|search-ms:)/i.test(prev.app) ? prev.app : null
+    const look = restored.match(/^(?:find|search(?:\s+for)?|look for|look up)\s+(.+)$/i)
+    if (app && !/^(?:google chrome|chrome|microsoft edge|edge|msedge|firefox|brave|opera|vivaldi)$/i.test(app) && look && !/\b(?:files?|folders?|documents?|pdfs?)\b/i.test(look[1]))
+      r = [{ kind: 'wait', ms: 1500 }, { kind: 'click', target: { name: 'Search', role: 'edit' } }, { kind: 'type', text: look[1] }, { kind: 'wait', ms: 800 }, { kind: 'key', combo: 'Enter' }]
     // "open chrome and go to youtube": the site opens in that browser.
     const browser = prev?.kind === 'open' && /^(?:google chrome|chrome|microsoft edge|edge|msedge|firefox|brave|opera|vivaldi)$/i.test(prev.app) ? prev.app : null
     // "go to/visit X" is always a site; "open X" only for a known web app or a domain, so "open word" still opens Word.

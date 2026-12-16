@@ -68,7 +68,8 @@ function general(): HTMLElement {
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
       check('Glow around the screen edge while listening or working', s.edgeGlow, (v) => update({ edgeGlow: v })),
       check('Live captions of what I hear and do', s.captions, (v) => update({ captions: v })),
-      h('p', { class: 'muted' }, 'Press Ctrl+Alt+Space to start listening and again to stop. Commands run as you say them.'),
+      listenKeyField(),
+      h('p', { class: 'muted' }, `Press ${s.listenKey} to start listening and again to stop. Commands run as you say them.`),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),
     h('div', { class: 'card' }, h('h3', {}, 'About'),
       h('p', {}, `${BRAND.name} 0.1.0${build ? `, build ${build}` : ''}. Alternative name idea: ${BRAND.altName}.`),
@@ -76,4 +77,30 @@ function general(): HTMLElement {
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { void checkUpdate(true).then(() => { if (view.update) go('home') }) } }, t('Check for updates')), view.updating ? h('span', { class: 'muted' }, view.updating) : null),
       h('button', { class: 'btn', onclick: () => { update({ onboarded: false }) ; location.reload() } }, 'Show the welcome tour again')),
   )
+}
+
+/** A key name from a key press, in the form the shortcut setter reads ("Ctrl+Alt+K"); null for a lone modifier. */
+export function comboFrom(e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; code: string }): string | null {
+  if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(e.code)) return null
+  const main = e.code.replace(/^Key/, '').replace(/^Digit/, '')
+  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super', main].filter(Boolean).join('+')
+}
+
+/** Click Change, press the keys you want; it is saved only if Windows lets MeeAi have them. */
+function listenKeyField() {
+  const msg = h('span', { class: 'muted' }, '')
+  const btn = h('button', { class: 'btn small' }, settings().listenKey) as HTMLButtonElement
+  btn.addEventListener('click', () => {
+    btn.textContent = 'Press the keys now...'
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault()
+      const combo = comboFrom(e)
+      if (!combo) return
+      window.removeEventListener('keydown', onKey, true)
+      void invoke('set_listen_key', { combo }).then(() => { update({ listenKey: combo }); btn.textContent = combo; msg.textContent = 'Saved.' })
+        .catch((err) => { btn.textContent = settings().listenKey; msg.textContent = String(err) })
+    }
+    window.addEventListener('keydown', onKey, true)
+  })
+  return h('div', { class: 'row' }, h('span', {}, 'Listen key'), btn, msg)
 }

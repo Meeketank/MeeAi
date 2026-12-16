@@ -1,6 +1,6 @@
 import { parse } from './parser'
 
-const SEP = /\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn|google|look up|tell me|find out)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i
+const SEP = /\s*(?:,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:open|click|type|write|press|scroll|search|switch|go to|copy|paste|close|save|select|bold|snap|maximi[sz]e|minimi[sz]e|draft|send|start|play|turn|google|look up|tell me|find out|find)\b)|;\s*|\.\s+|,\s+(?=(?:open|click|type|press|scroll|wait|search|switch|go)\b))/i
 
 /** A sentence that stops on one of these is not finished: "draft a mail to", "open chrome and". */
 const DANGLING = /\b(?:to|and|in|on|with|the|a|an|then|for|of|saying|called|named|into|about|from|at|my|this|that)$/i

@@ -190,7 +190,11 @@ try {
                 let text = res.Text().map(|h| String::from_utf16_lossy(&h))?;
                 // A fan, traffic or a TV comes back as Rejected or as one or two Low-confidence words.
                 let conf = res.Confidence().map(|c| c.0).unwrap_or(0);
-                if !keep(conf, &text) { return Ok(()) }
+                if !keep(conf, &text) {
+                    // Several words heard but unsure: tell the person instead of staying silent.
+                    if text.split_whitespace().count() >= 2 { let _ = a.emit("meeai://speech-unsure", text); }
+                    return Ok(())
+                }
                 if !text.trim().is_empty() { let _ = a.emit("meeai://speech", serde_json::json!({ "text": text, "final": true })); }
             }
             Ok(())

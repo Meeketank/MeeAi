@@ -14,7 +14,8 @@ function call<T>(name: string, args?: Record<string, unknown>, ms = 15000): Prom
 }
 
 class TauriBridge implements Bridge {
-  screen() { return call<ScreenInfo>('screen_info') }
+  /** An app that does not answer Windows' control reading (WhatsApp while loading) falls back to the screen's text, never ends the task. */
+  screen() { return call<ScreenInfo>('screen_info', undefined, 6000).catch(async () => ({ windowTitle: '', process: '', controls: await this.ocr().catch(() => []) })) }
   ocr() { return call<Control[]>('ocr_screen') }
   openApp(app: string) { return call<void>('open_app', { app }) }
   openIn(browser: string, url: string) { return call<void>('open_in', { browser, url }) }

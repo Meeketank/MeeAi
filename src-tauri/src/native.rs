@@ -159,6 +159,9 @@ mod imp {
         UIA.with(|c| {
             if let Some(a) = c.borrow().as_ref() { return Ok(a.clone()) }
             let a: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
+            // An app that does not answer (WhatsApp while it loads) must not hold MeeAi for long: give up after
+            // a few seconds and read the screen's text instead.
+            if let Ok(a2) = windows::core::Interface::cast::<IUIAutomation2>(&a) { let _ = a2.SetConnectionTimeout(1500); let _ = a2.SetTransactionTimeout(3000); }
             *c.borrow_mut() = Some(a.clone());
             Ok(a)
         })
@@ -262,7 +265,22 @@ mod imp {
         INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
     }
 
+    /// Keys meant for an app must never land in MeeAi itself (it typed into its own window once): if MeeAi is
+    /// in front, it steps aside so the app the person was using comes back.
+    fn not_into_meeai() {
+        unsafe {
+            let fg = GetForegroundWindow();
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid == std::process::id() {
+                let _ = ShowWindow(fg, SW_MINIMIZE);
+                std::thread::sleep(std::time::Duration::from_millis(350));
+            }
+        }
+    }
+
     pub fn type_text(text: &str) -> Result<(), String> {
+        not_into_meeai();
         // Small batches: fast, but slow apps still get time to keep up and drop nothing.
         let units: Vec<u16> = text.encode_utf16().collect();
         for chunk in units.chunks(24) {
@@ -274,6 +292,7 @@ mod imp {
     }
 
     pub fn press(combo: &str) -> Result<(), String> {
+        not_into_meeai();
         let (mods, key) = parse_combo(combo)?;
         let mut down: Vec<INPUT> = mods.iter().map(|m| key_input(*m, 0, KEYBD_EVENT_FLAGS(0))).collect();
         down.push(key_input(key, 0, KEYBD_EVENT_FLAGS(0)));

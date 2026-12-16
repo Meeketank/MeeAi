@@ -40,6 +40,8 @@ if (inTauri()) void selfTest()
 if (inTauri()) void invoke<boolean>('setup_mode').then((on) => { if (on) { setupMode = true; setupScreen(app) } })
 // Started a little after the window so the first screen is not slowed down.
 if (inTauri()) setTimeout(() => { if (!setupMode) startBrain() }, 3000)
+// The listen key the person chose in Settings.
+if (inTauri() && settings().listenKey !== 'Ctrl+Alt+Space') void invoke('set_listen_key', { combo: settings().listenKey }).catch(() => {})
 
 function titlebar() {
   const win = inTauri() ? getCurrentWindow() : null

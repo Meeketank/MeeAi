@@ -69,12 +69,14 @@ export function pcClause(s: string): Action[] | null {
   if (/^(?:set\s+(?:an?\s+)?)?(?:timer|alarm|stopwatch)(?:\s+.*)?$/.test(t) && /^(?:set|timer|alarm|stopwatch)/.test(t)) return [open('ms-clock:')]
 
   // Mail: "draft a mail to ravi@x.com about Friday saying the deck is ready" (opened, never sent).
-  if ((m = s.match(/^(?:draft|write|compose|send|create|prepare|make)\s+(?:an?\s+|the\s+)?(?:e-?mail|mail|message)\s*(.*)$/i))) {
+  if ((m = s.match(/^(?:draft|write|compose|send|create|prepare|make)\s+(?:me\s+)?(?:an?\s+|the\s+)?(?:new\s+|short\s+|quick\s+)?(?:e-?mail|mail|message)\s*(.*)$/i))) {
     let rest = m[1]
     const where = (rest.match(/\s+(?:in|on|using|with)\s+(gmail|outlook(?:\s+web|\.com)?|office)\b/i) ?? [])[1] ?? ''
     rest = rest.replace(/\s+(?:in|on|using|with)\s+(gmail|outlook(?:\s+web|\.com)?|office)\b/i, '')
     const to = (rest.match(/\bto\s+([^\s,]+(?:\s*,\s*[^\s,]+@[^\s,]+)*)/i) ?? [])[1] ?? ''
-    const subject = (rest.match(/\b(?:about|subject|regarding|re|titled)\s*:?\s+(.+?)(?=\s+(?:saying|that says|with body|body|message|and say|telling|writing|and write|with (?:the )?text|stating)\b|$)/i) ?? [])[1] ?? ''
+    // The subject is named before the message words; "saying asking about the weather" is all message.
+    const head = rest.split(/\s+(?:saying|that says|with body|body|message|and say|telling|writing|and write|with (?:the )?text|stating)\b/i)[0]
+    const subject = (head.match(/\b(?:about|subject|regarding|re|titled)\s*:?\s+(.+)$/i) ?? [])[1] ?? ''
     const body = (rest.match(/\b(?:saying|that says|with body|body|message|and say|telling (?:them|him|her)|writing|and write|with (?:the )?text|stating)\s*:?\s+(.+)$/i) ?? [])[1] ?? ''
     return [draftMail(to, subject.trim(), body.trim().replace(/^(?:that\s+)/i, ''), where)]
   }

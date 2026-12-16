@@ -61,6 +61,13 @@ export function officeClause(raw: string): Action[] | null {
   if ((m = s.match(/^(?:go to|open|visit)\s+(?:the\s+)?(?:website\s+|site\s+)?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[\w./-]*)?)$/i)))
     return [{ kind: 'open', app: m[1].startsWith('http') ? m[1] : `https://${m[1]}` }]
 
+  // A times table, one line per row from the cell named (or where the cursor is): "write the table of 2 starting from cell a1".
+  if ((m = s.match(/^(?:write|type|make|create|put|enter|add|give)\s+(?:me\s+)?(?:the\s+|a\s+)?(?:multiplication\s+|times\s+)?table\s+(?:of|for)\s+(\d{1,4})(?:\s+(?:up\s+)?(?:to|till)\s+(\d{1,3}))?(?:\s+(?:starting\s+)?(?:from|at|in|on)\s+(?:cell\s+)?([a-z]{1,3}\d{1,7}))?$/i))) {
+    const n = Number(m[1]), upto = Math.min(Number(m[2] ?? 10), 100)
+    const rows = Array.from({ length: upto }, (_, i) => [type(`${n} x ${i + 1} = ${n * (i + 1)}`), key('Enter')]).flat()
+    return [...(m[3] ? goTo(m[3].toUpperCase()) : []), ...rows]
+  }
+
   // Excel
   if ((m = s.match(/^(?:go to|select|jump to)\s+(?:cell\s+|range\s+)?(.+)$/i)) && range(m[1])) return goTo(range(m[1])!)
   if ((m = s.match(/^(?:put\s+|write\s+|add\s+)?(?:the\s+)?(sum|total|average|mean|avg|count|max|maximum|highest|min|minimum|lowest)\s+(?:of\s+)?(.+?)\s+(?:in|into|at)\s+(?:cell\s+)?([a-z]{1,3}\d{1,7})$/i)) && range(m[2]))

@@ -73,6 +73,10 @@ export function everydayClause(raw: string): Action[] | null {
   if ((m = s.match(/^(?:send|say)\s+["“']?(.+?)["”']?\s+to\s+(.+?)\s+(?:on|in)\s+(\S+(?:\s+\S+)?)$/i))) return chat(m[3].toLowerCase(), m[2], m[1])
   if ((m = s.match(/^(video\s+call|voice\s+call|call)\s+(.+?)\s+(?:on|in)\s+(\S+(?:\s+\S+)?)$/i))) return [...chat(m[3].toLowerCase(), m[2]), wait(800), { kind: 'click', target: { name: /video/i.test(m[1]) ? 'Video call' : 'Voice call' } }]
 
+  // "open excel a blank sheet", "open word with a new document": the app, then a new blank file.
+  if ((m = t.match(/^(?:open|start|launch)\s+(?:ms\s+|microsoft\s+)?(excel|word|powerpoint|ppt)\s+(?:and\s+|with\s+)?(?:open\s+|create\s+|make\s+)?(?:a\s+|an\s+)?(?:new|blank|empty|fresh)\s+(?:sheet|spreadsheet|workbook|document|doc|file|page|presentation|deck|slide)s?$/)))
+    return [{ kind: 'open', app: { excel: 'excel', word: 'winword', powerpoint: 'powerpnt', ppt: 'powerpnt' }[m[1]]! }, wait(3000), key('Ctrl+N')]
+
   // A site in a named browser: "open gmail in chrome", "open youtube.com on edge", "open chrome and go to gmail".
   if ((m = t.match(/^(?:open|go to|show)\s+(?:my\s+|the\s+)?(.+?)\s+(?:in|on|using|with)\s+(?:the\s+)?(google chrome|chrome|microsoft edge|edge|firefox|mozilla firefox|brave|opera|vivaldi)(?:\s+browser)?$/)) && site(m[1]))
     return [{ kind: 'open', app: site(m[1])!, in: m[2] }]

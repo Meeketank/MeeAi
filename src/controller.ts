@@ -226,6 +226,7 @@ const echo = (t: string) => {
 
 /** One place for what was heard, whichever engine heard it. */
 function heard(text: string, final: boolean) {
+  gotWords = true
   if (echo(text)) return
   view.heard = text
   caption(text, 'you')
@@ -272,19 +273,44 @@ const WIN_LANG = { auto: 'auto', en: 'en-IN', hi: 'hi-IN' } as const
 /** Live level for the Windows engines, and a check that the microphone sends any sound at all. */
 let meter: { stop: () => void } | null = null
 let loudest = 0
+/** Windows speech can start fine yet never return words (missing language pack, speech service off). Speech heard
+ * on the microphone with no words back switches to MeeAi's private voice by itself. */
+let gotWords = false
+let talkMs = 0
+let lastLevelAt = 0
+async function wordsWatch(l: number) {
+  const now = Date.now(), dt = Math.min(now - lastLevelAt, 200)
+  lastLevelAt = now
+  if (engine !== 'windows' || gotWords || l < 0.04) return
+  talkMs += dt
+  if (talkMs < 4000) return
+  talkMs = -1e9 // once per session
+  if (view.brain.stt_url) {
+    caption("Windows speech is not giving me words. Switching to MeeAi's private voice.", 'me')
+    await setListening(false); await startWhisper()
+  } else voiceFail('I hear you, but Windows speech returns no words. Turn on Online speech recognition in Windows Settings, or wait for MeeAi to finish starting its private voice.', 'ms-settings:privacy-speech')
+}
 let silenceTimer = 0
 /** Online speech ended with a fault once: offline is used until MeeAi restarts. */
 let offlineOnly = false
 const lang = () => WIN_LANG[settings().speechLang]
 
-function voiceFail(msg: string, fix = '') { view.voiceError = msg; view.voiceFix = fix; publish() }
+/** A voice problem must be seen: with only the top pill showing, it used to stay invisible. It opens MeeAi on the
+ * message (with the button to the right Windows page), shows it as a caption and says it. */
+function voiceFail(msg: string, fix = '') {
+  view.voiceError = msg; view.voiceFix = fix; publish()
+  if (!msg) return
+  caption(msg, 'me')
+  say("I can't hear you yet. I've opened MeeAi to show why.")
+  void cmd.showMain().catch(() => {})
+}
 
 /** Runs beside the recognizer, never in its way: the level, the permission prompt, and the silence check. */
 async function watchMic() {
   // A permission prompt waiting in the hidden window would never be seen: bring the window up for it.
   const prompt = window.setTimeout(() => { void cmd.showMain().catch(() => {}); caption('MeeAi needs your microphone. Click Allow.', 'me') }, 2500)
   const m = await micMeter((l) => {
-    loudest = Math.max(loudest, l); level(l)
+    loudest = Math.max(loudest, l); level(l); void wordsWatch(l)
     if (l > 0.02 && view.voiceError.startsWith('I hear no sound')) voiceFail('')
   })
   clearTimeout(prompt)
@@ -309,6 +335,7 @@ export async function setListening(on: boolean) {
     view.listening = false; view.holding = false; level(0); syncAura(); publish(); return
   }
   if (view.listening) return
+  gotWords = false; talkMs = 0; lastLevelAt = Date.now()
   if (inTauri() && !(await whisperUp())) {
     engine = 'windows'
     view.listening = true; syncAura(); publish()
@@ -357,6 +384,8 @@ void bus.on<{ ok: boolean; engine?: string; error?: string }>('meeai://speech-en
   if (restarts.length > 4) return fail(`Voice keeps stopping. ${p?.error || ''}`.trim() + '|ms-settings:sound')
   await invoke('speech_start', { lang: lang(), offline: offlineOnly, allow_offline: !view.brain.stt_url }).catch(fail)
 })
+// Words Windows heard but was not sure of: say so instead of staying silent.
+void bus.on<string>('meeai://speech-unsure', (t) => { gotWords = true; caption(`Not sure I heard that right: "${t}". Please say it again.`, 'me') })
 void bus.on<string>('meeai://speech-engine', (e) => caption(e === 'offline' ? 'Listening (offline Windows voice, English).' : 'Listening.', 'me'))
 
 /** Push to talk from the quick bar or the mic button: listen only while held. */

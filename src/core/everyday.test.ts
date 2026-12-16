@@ -114,3 +114,23 @@ it('a pause starts the whole command said so far, never a half one', () => {
   d.push('open chrome')
   expect(d.settle()).toEqual([])
 })
+
+it('sentences from the first real-PC test', () => {
+  const search = (q: string) => [{ kind: 'wait', ms: 1500 }, { kind: 'click', target: { name: 'Search', role: 'edit' } }, { kind: 'type', text: q }, { kind: 'wait', ms: 800 }, { kind: 'key', combo: 'Enter' }]
+  expect(parse('open whatsapp and find neel shah').actions).toEqual([{ kind: 'open', app: 'whatsapp' }, ...search('neel shah')])
+  expect(parse('open whatsapp and search for neel shah in it').actions).toEqual([{ kind: 'open', app: 'whatsapp' }, ...search('neel shah')])
+  const xl = parse('open excel a blank sheet and write the table of 2 starting from cell a1').actions
+  expect(xl.slice(0, 3)).toEqual([{ kind: 'open', app: 'excel' }, { kind: 'wait', ms: 3000 }, { kind: 'key', combo: 'Ctrl+N' }])
+  expect(xl.filter((a) => a.kind === 'type').map((a) => (a as { text: string }).text)).toEqual(['A1', ...Array.from({ length: 10 }, (_, i) => `2 x ${i + 1} = ${2 * (i + 1)}`)])
+  expect(parse('open chrome broswer and then go to gmail and draft a new mail to neelshah@gmail.com saying asking about the weather at his place').actions).toEqual([
+    { kind: 'open', app: 'https://mail.google.com/mail/?view=cm&fs=1&to=neelshah%40gmail.com&su=&body=asking%20about%20the%20weather%20at%20his%20place', in: 'chrome' },
+  ])
+})
+
+import { comboFrom } from '../ui/settings'
+it('reads a key press as a listen key', () => {
+  const k = { ctrlKey: true, altKey: false, shiftKey: true, metaKey: false }
+  expect(comboFrom({ ...k, code: 'KeyK' })).toBe('Ctrl+Shift+K')
+  expect(comboFrom({ ...k, code: 'Digit5' })).toBe('Ctrl+Shift+5')
+  expect(comboFrom({ ...k, code: 'ShiftLeft' })).toBeNull()
+})
