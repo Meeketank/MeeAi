@@ -1,8 +1,44 @@
 # MeeAi
 
-A private, supervised AI assistant that uses your Windows PC for you. It lives in the tray, listens, reads the screen, moves the pointer, types, and points things out while you watch. By default its AI runs on your machine with no API key. Cloud models (your own key) and an MCP server for coding agents are optional and off until you turn them on. Double-Esc stop and background mode follow ideas from [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
+<p align="center"><img src="docs/banner.svg" alt="MeeAi: say it, your Windows PC does it" width="100%"></p>
 
-Short alternative name: **Axon** (one constant in `src/core/brand.ts`).
+<p align="center">
+  <a href="https://github.com/Meeketank/MeeAi/actions/workflows/meeai.yml"><img src="https://github.com/Meeketank/MeeAi/actions/workflows/meeai.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/Meeketank/MeeAi/releases/latest"><img src="https://img.shields.io/github/v/release/Meeketank/MeeAi?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 and 11">
+</p>
+
+<p align="center"><b><a href="https://github.com/Meeketank/MeeAi/releases/latest/download/MeeAi-Setup.exe">Download</a> · <a href="https://meeai.meeket.in">Website</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="docs/status.md">Feature status</a></b></p>
+
+MeeAi is a voice assistant that controls your Windows PC while you watch. By default its AI runs on your machine, with no account and no API key.
+
+## Features
+
+- **Voice or typing** in English, Hindi and Hinglish.
+- **Sees the screen** through Windows UI Automation, OCR and a local vision model.
+- **Companion** that flies to what it is about to use.
+- **Background mode** works in the window behind without your mouse.
+- **Safety first:** asks before delete, send and pay; never types passwords; Esc twice stops everything.
+- **Optional cloud models** (OpenAI, Claude, Gemini, OpenRouter) with your own key.
+- **MCP server** so Claude Code, Codex or Cursor can ask it to act.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[You speak or type] --> B[Rules, then local or cloud model]
+  B --> C{Safety gate}
+  C -->|risky| D[Asks you]
+  C -->|safe| E[Acts on Windows]
+  D --> E
+  E --> F[Checks the screen]
+```
+
+## Privacy
+
+Cloud models are off until you turn them on; when on, requests, control names and sometimes a screen picture go to your provider. Windows speech sends audio to Microsoft; choose MeeAi private voice to keep it on your PC. MeeAi asks GitHub whether a newer build exists.
+
+Double-Esc stop and background mode follow ideas from [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
 
 ## What is in here
 

@@ -11,64 +11,53 @@
   <meta property="og:title" content="MeeAi: voice control and AI assistant for Windows PC" />
   <meta property="og:description" content="MeeAi is a free voice assistant for Windows 10 and 11 that controls your PC: it opens apps, clicks and types while you supervise, with AI that runs on your machine." />
   <meta property="og:image" content="https://meeai.meeket.in/icon.png" />
-  <meta name="theme-color" content="#07080f" />
+  <meta name="theme-color" content="#fbfaff" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/site.css" />
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "MeeAi", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication", "description": "MeeAi is a free voice assistant for Windows 10 and 11 that controls your PC: it opens apps, clicks and types while you supervise, with AI that runs on your machine.", "url": "https://meeai.meeket.in/", "downloadUrl": "https://github.com/Meeketank/MeeAi/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "author": {"@type": "Person", "name": "Meeket Tank", "url": "https://meeai.meeket.in/about"}}</script>
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/"><span class="logo"></span>MeeAi</a>
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />MeeAi</a>
     <nav>
-      <a href="/#how">How it works</a><a href="/#uses">Uses</a><a href="/#faq">FAQ</a><a href="/about">About</a><a href="https://github.com/Meeketank/MeeAi">GitHub</a>
+      <a href="/#how">How it works</a><a href="/#companion">Companion</a><a href="/#uses">Uses</a><a href="/#choose">Models</a><a href="/#faq">FAQ</a><a href="/about">About</a><a href="https://github.com/Meeketank/MeeAi">GitHub</a>
       <a class="btn small" href="/#download">Download</a>
     </nav>
   </header>
 
   <main>
-
     <section class="hero">
-      <div class="orb"><i></i><i></i><i></i></div>
-      <p class="eyebrow">For Windows 10 and 11</p>
-      <h1>Your PC, on your voice.</h1>
-      <p class="lead">A voice assistant that controls your Windows computer.</p>
-      <p class="lead">MeeAi lives in your tray. Say what you want, and it reads the screen, moves the pointer, types, and points things out while you watch. Its AI runs on your own machine by default, with no account and no API key.</p>
+      <p class="pill"><span></span>For Windows 10 and 11 · free</p>
+      <h1>Say it.<br><em>Your PC does it.</em></h1>
+      <p class="lead">MeeAi is a voice assistant that controls your Windows computer while you watch. Its AI runs on your own machine by default, with no account and no API key.</p>
       <div class="cta">
         <a id="dl" class="btn primary big" href="#download">Download for Windows</a>
-        <a class="btn big" href="#features">See what it can do</a>
+        <a class="btn big" href="https://github.com/Meeketank/MeeAi">View on GitHub</a>
       </div>
-      <p class="fine" id="dlinfo">Free. Installer for Windows 10 and 11, 64-bit.</p>
-      <div class="buddy" aria-hidden="true"></div>
-      <div class="mock" aria-hidden="true">
-        <div class="mockbar"><span class="orbmini"></span><span class="typing">open excel, then find the monthly report</span><kbd>Ctrl+Alt+Space</kbd></div>
-        <div class="mockrow"><i class="d a"></i>Open Excel</div>
-        <div class="mockrow"><i class="d a"></i>Click "Monthly report.xlsx"</div>
-        <div class="mockrow ask"><i class="d q"></i>Asks first: "Delete" removes data. Allow?</div>
+      <p class="fine" id="dlinfo">Installer for Windows 10 and 11, 64-bit.</p>
+      <div class="desk" id="demo" aria-label="Animated illustration of MeeAi carrying out a request">
+        <div class="app"><div class="title">Mail</div><div class="tool"><span data-t="new">New mail</span><span>Reply</span><span data-t="send">Send</span></div>
+          <div class="field" data-t="to"></div><div class="field body" data-t="body"></div></div>
+        <div class="say"><span class="mic"></span><span id="said"></span></div>
+        <div class="status" id="status">Listening</div>
+        <span class="buddy" id="buddy"></span>
       </div>
+      <p class="fine">Illustration of the companion at work.</p>
     </section>
 
-    <section id="how">
-      <h2>How it works</h2>
-      <div class="grid">
-        <article><p class="num">1</p><h3>You say it</h3><p>Press the listen key or <kbd>Ctrl+Alt+Space</kbd> and speak or type, in English, Hindi or Hinglish.</p></article>
-        <article><p class="num">2</p><h3>It reads the screen</h3><p>Windows tells it the buttons and fields. Where something has no name, its vision model can look for it.</p></article>
-        <article><p class="num">3</p><h3>It acts and checks</h3><p>Each step is done where you can see it, then checked against what changed on screen.</p></article>
-        <article><p class="num">4</p><h3>You stay in charge</h3><p>It asks before anything risky, and stops the moment you say so.</p></article>
-      </div>
-    </section>
+    <section id="how"><h2>How it works</h2><p class="sub">Four things happen between your sentence and a finished task.</p><div class="step reveal"><div><p class="num">1</p><h3>Talk or type</h3><p>Press the listen key, or <kbd>Ctrl+Alt+Space</kbd>. English, Hindi and Hinglish all work.</p></div><div class="vis"><div class="bubble">open Word and write a leave mail</div><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div><div class="step reveal"><div><p class="num">2</p><h3>It reads your screen</h3><p>Windows names the buttons and fields. For icons with no name, the vision model looks at the picture and asks you before clicking.</p></div><div class="vis"><div class="win"><b></b><span class="box">File</span><span class="box">Save</span><span class="box hit">Send</span><p></p><p></p></div></div></div><div class="step reveal"><div><p class="num">3</p><h3>It acts, then checks</h3><p>Each step happens where you can see it and is checked against what changed on screen.</p></div><div class="vis"><ul class="log"><li>Opening Word <em>checked</em></li><li>New blank document <em>checked</em></li><li>Typing the letter <em>checked</em></li></ul></div></div><div class="step reveal"><div><p class="num">4</p><h3>You stay in charge</h3><p>It asks before anything that deletes, sends or pays. <kbd>Esc</kbd> twice stops everything.</p></div><div class="vis"><div class="confirm"><p>This sends an email. Allow?</p><span>Cancel</span><span class="go">Allow</span></div></div></div></section>
 
-    <section id="uses">
-      <h2>What people can use it for</h2>
-      <div class="grid">
-        <article><h3>Email by voice</h3><p>"Draft a mail to my manager asking for leave." It opens filled in, and you press Send.</p></article>
-        <article><h3>Office work</h3><p>Formulas and charts in Excel, headings in Word, slides in PowerPoint.</p></article>
-        <article><h3>Using a PC with less typing</h3><p>Open apps, click by number and dictate, if a mouse or keyboard is hard to use.</p></article>
-        <article><h3>Learning an app</h3><p>Teach me mode points at each control while you do the clicking.</p></article>
-        <article><h3>Everyday settings</h3><p>Volume, screenshots, Bluetooth, file search and more.</p></article>
-        <article><h3>Bring your own model</h3><p>Optional: use OpenAI, Claude, Gemini or OpenRouter with your own key.</p></article>
-        <article><h3>Works with coding agents</h3><p>Turn on the MCP server and Claude Code, Codex or Cursor can ask MeeAi to act, with your OK each time.</p></article>
-        <article><h3>Working alongside it</h3><p>Background mode presses buttons and fills text boxes in the window behind, without taking your mouse.</p></article>
-      </div>
+    <section id="companion" class="band"><h2>Meet the companion</h2><p class="sub">A small orb with eyes shows where MeeAi is about to act, so nothing happens behind your back.</p><div class="states"><figure class="reveal"><span class="buddy idle"></span><figcaption><b>Waiting</b>Sits in the corner</figcaption></figure><figure class="reveal"><span class="buddy listening"></span><figcaption><b>Listening</b>Bobs while you talk</figcaption></figure><figure class="reveal"><span class="buddy working"></span><figcaption><b>Working</b>Flies to the target</figcaption></figure><figure class="reveal"><span class="buddy asking"></span><figcaption><b>Asking</b>Turns amber for your OK</figcaption></figure></div></section>
+
+    <section id="uses"><h2>What people can use it for</h2><div class="grid"><article class="reveal"><p class="num">01</p><h3>Answer email</h3><p>"Draft a mail to my manager asking for leave." It opens filled in; you press Send.</p></article><article class="reveal"><p class="num">02</p><h3>Build a sheet</h3><p>Formulas, filters and charts in Excel, by saying what you want.</p></article><article class="reveal"><p class="num">03</p><h3>Write a document</h3><p>Headings, replacements and formatting in Word.</p></article><article class="reveal"><p class="num">04</p><h3>Find things</h3><p>Search files, tabs and the web.</p></article><article class="reveal"><p class="num">05</p><h3>Change settings</h3><p>Volume, Bluetooth, screenshots and Settings pages.</p></article><article class="reveal"><p class="num">06</p><h3>Learn an app</h3><p>Teach me mode points while you do the clicking.</p></article><article class="reveal"><p class="num">07</p><h3>Use a PC with less typing</h3><p>Click by number and dictate when a mouse or keyboard is hard to use.</p></article></div></section>
+
+    <section id="choose"><h2>Choose who does the thinking</h2><p class="sub">Local is the default. Cloud is there if you want it.</p>
+      <div class="scroll"><table><tr><th></th><th>On this PC</th><th>Your cloud account</th></tr>
+        <tr><td>Cost</td><td>Free</td><td>Your provider bills you</td></tr>
+        <tr><td>Setup</td><td>Models download during install</td><td>Pick a provider, paste a key</td></tr>
+        <tr><td>What is sent out for thinking</td><td>Nothing</td><td>Requests, control names, sometimes a screen picture</td></tr>
+        <tr><td>Models</td><td>Qwen, sized to your PC</td><td>OpenAI, Claude, Gemini, OpenRouter</td></tr></table></div>
+      <p class="fine">Voice is separate: Windows speech sends audio to Microsoft; MeeAi private voice stays on your PC.</p>
     </section>
 
     <section id="features">
@@ -90,20 +79,6 @@
       </div>
     </section>
 
-    <section id="safety" class="band">
-      <h2>You stay in charge</h2>
-      <div class="cols">
-        <ul class="ticks">
-          <li>Press <kbd>Esc</kbd> twice to stop everything.</li>
-          <li>Touch the mouse or keyboard and it pauses instantly.</li>
-          <li>A visible Stop button, a tray command and <kbd>Ctrl+Alt+X</kbd> always work.</li>
-          <li>It asks before deleting, sending, paying, ordering, or anything irreversible.</li>
-          <li>It never types into password fields and stays away from login and banking screens.</li>
-        </ul>
-        <p class="note">These guard rails are part of the program. Your own rules can make them stricter and can never switch them off.</p>
-      </div>
-    </section>
-
     <section id="local">
       <h2>Runs on your PC, not in a cloud</h2>
       <div class="grid two">
@@ -113,6 +88,10 @@
         <article><h3>What leaves your PC</h3><p>No account and no analytics. If you choose a cloud model, your requests and sometimes a picture of your screen go to that provider. MeeAi also asks GitHub whether a newer version exists. Windows speech, the default voice engine when available, sends audio to Microsoft: choose MeeAi private voice in Settings to keep it on your PC.</p></article>
       </div>
     </section>
+
+    
+    <section id="build" class="band center"><h2>Built in the open</h2><p class="sub">Read the code, see what is still partial, and help fix it.</p>
+      <div class="cta"><a class="btn big" href="https://github.com/Meeketank/MeeAi">Source on GitHub</a><a class="btn big" href="/about#contribute">How to contribute</a></div></section>
 
     <section id="download" class="band center">
       <h2>Get MeeAi</h2>
@@ -137,8 +116,14 @@
 
   </main>
 
-  <footer><span class="brand"><span class="logo"></span>MeeAi</span><span><a href="/about">About</a> · <a href="/about#contribute">Contribute</a> · <a href="https://github.com/Meeketank/MeeAi">Source</a> · <a href="https://github.com/Meeketank/MeeAi/issues">Report a problem</a></span><span>Made by Meeket Tank.</span></footer>
+  <footer class="cols4">
+    <div><span class="brand"><img src="/favicon.svg" alt="" width="28" height="28" />MeeAi</span><p>Made by Meeket Tank.</p></div>
+    <div><b>Product</b><a href="/#how">How it works</a><a href="/#download">Download</a><a href="/#faq">FAQ</a></div>
+    <div><b>Project</b><a href="/about">About</a><a href="https://github.com/Meeketank/MeeAi">Source</a><a href="https://github.com/Meeketank/MeeAi/blob/main/docs/status.md">Feature status</a></div>
+    <div><b>Community</b><a href="/about#contribute">Contribute</a><a href="https://github.com/Meeketank/MeeAi/issues">Report a problem</a></div>
+  </footer>
   <script src="/config.js"></script>
   <script src="/site.js"></script>
+  <script src="/demo.js"></script>
 </body>
 </html>
