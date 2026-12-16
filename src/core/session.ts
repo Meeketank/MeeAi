@@ -37,6 +37,8 @@ export interface SessionOptions {
   /** Short spoken and shown status while working: "Opening Word", "One moment, it's loading". */
   narrate?: (text: string) => void
   settle?: SettleOptions
+  /** Finds something by looking at the screen (icons, pictures) when it has no name. Screen pixels. */
+  see?: (want: string) => Promise<{ x: number; y: number } | null>
   onState?: (s: SessionState) => void
   onLog?: (e: LogEntry) => void
   onMetric?: (m: StepMetric) => void
@@ -416,6 +418,7 @@ export class Session {
 
     // Find before asking, so the question names the exact control that will be used.
     let target: { x: number; y: number; control?: Control } | null = null
+    let looked = ''
     if (a.kind === 'click') {
       const f0 = now()
       target = await this.find(a, screen)
@@ -427,6 +430,16 @@ export class Session {
         screen = s.screen
         target = await this.find(a, screen)
         if (!target && tries === 1) { await b.scroll(3); screen = (await settle(b, this.o.settle ?? SETTLE_DEFAULT, () => this.stopped)).screen; target = await this.find(a, screen) }
+      }
+      // Nothing has that name: look at the picture, once.
+      if (!target && a.target.name && this.o.see && !this.stopped) {
+        target = await this.o.see(a.target.name).catch(() => null)
+        if (target) {
+          await b.annotate(target.x, target.y, a.target.name)
+          // A model's guess is never clicked without the person's OK.
+          if (verdict.risk === 'safe') verdict = { risk: 'confirm', reason: `I found "${a.target.name}" by looking, so check the marked spot.` }
+          looked = screen.windowTitle
+        }
       }
       m.findMs = now() - f0
       // Judge the control that will really be clicked, not the words used to ask for it ("click 2").
@@ -459,6 +472,8 @@ export class Session {
       if (this.stopped) return
       this.set('running')
       if (!ok) { this.note('info', `Skipped ${describe(a)}.`); return this.metric(m) }
+      // The question brought MeeAi to the front: put the app back before clicking a spot on it.
+      if (looked) await b.focus(looked).catch(() => {})
       await b.markOwnInput()
       screen = await b.screen()
     }
@@ -506,6 +521,7 @@ export class Session {
           pos = await this.find(a, screen, false)
           if (!pos && fingerprint(screen) === before) break
         }
+        if (!pos && a.target.name && this.o.see && !this.stopped) pos = await this.o.see(a.target.name).catch(() => null)
         if (pos) await b.annotate(pos.x, pos.y, a.label)
         else this.note('warn', `I could not find "${a.target.name}" on screen.`)
         return this.metric(m)

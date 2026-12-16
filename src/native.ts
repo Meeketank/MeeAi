@@ -17,6 +17,8 @@ class TauriBridge implements Bridge {
   /** An app that does not answer Windows' control reading (WhatsApp while loading) falls back to the screen's text, never ends the task. */
   screen() { return call<ScreenInfo>('screen_info', undefined, 6000).catch(async () => ({ windowTitle: '', process: '', controls: await this.ocr().catch(() => []) })) }
   ocr() { return call<Control[]>('ocr_screen') }
+  capture() { return call<{ data: string; width: number; height: number }>('capture_screen') }
+  background(on: boolean) { return call<void>('set_background', { on }) }
   openApp(app: string) { return call<void>('open_app', { app }) }
   openIn(browser: string, url: string) { return call<void>('open_in', { browser, url }) }
   apps(refresh = false) { return call<{ name: string; target: string; from: string }[]>('list_apps', { refresh }, 45000) }

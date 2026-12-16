@@ -27,6 +27,32 @@ pub struct Control {
 
 fn yes() -> bool { true }
 
+/// A small picture of the primary screen for the on-device vision model. width/height are real screen pixels.
+#[derive(Serialize, Clone, Debug)]
+pub struct Shot { pub data: String, pub width: i32, pub height: i32 }
+
+pub fn base64(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// A top-down 32-bit BMP: llama.cpp reads it, and no image library is needed.
+pub fn bmp(w: i32, h: i32, bgra: &[u8]) -> Vec<u8> {
+    let mut f = b"BM".to_vec();
+    for v in [54 + bgra.len() as i32, 0, 54, 40, w, -h] { f.extend(v.to_le_bytes()); }
+    f.extend([1u8, 0, 32, 0]);
+    f.extend([0u8; 24]);
+    f.extend(bgra);
+    f
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct WindowInfo {
     pub title: String,
@@ -185,8 +211,93 @@ mod imp {
         LAST_UI_EVENT.store(now_ms(), Ordering::Relaxed);
     }
 
+    // Background mode: the window MeeAi works in while the person keeps using their PC. 0 = off.
+    static TARGET: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+    /// The text box last "clicked" in background mode, where typing goes.
+    static FIELD: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+    const NOT_BG: &str = "I cannot do that without your mouse and keyboard. Turn off background mode for this task.";
+
+    fn target() -> Option<HWND> {
+        let t = TARGET.load(Ordering::SeqCst);
+        (t != 0).then(|| HWND(t as *mut _))
+    }
+    fn set_target(h: HWND) { TARGET.store(h.0 as isize, Ordering::SeqCst); *FIELD.lock().unwrap() = None; }
+
+    pub fn set_background(on: bool) -> Result<(), String> {
+        TARGET.store(0, Ordering::SeqCst);
+        *FIELD.lock().unwrap() = None;
+        if on {
+            let h = top_windows().into_iter()
+                .find(|h| unsafe { !IsIconic(*h).as_bool() } && process_name(*h) != "meeai" && window_title(*h) != "Program Manager")
+                .ok_or("There is no open window to work in.")?;
+            set_target(h);
+        }
+        Ok(())
+    }
+
+    /// Every on-screen element of the background window.
+    unsafe fn elements() -> Result<Vec<IUIAutomationElement>, String> {
+        let h = target().ok_or(NOT_BG)?;
+        if !IsWindow(Some(h)).as_bool() || IsIconic(h).as_bool() { return Err("The window I was working in was closed or minimised.".into()) }
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let ua = automation()?;
+        let root = ua.ElementFromHandle(h).map_err(|e| e.to_string())?;
+        let all = root.FindAll(TreeScope_Descendants, &ua.CreateTrueCondition().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        Ok((0..all.Length().unwrap_or(0).min(1500)).filter_map(|i| all.GetElement(i).ok())
+            .filter(|e| !e.CurrentIsOffscreen().unwrap_or(BOOL(0)).as_bool()).collect())
+    }
+
+    fn area(r: &RECT) -> i64 { (r.right - r.left) as i64 * (r.bottom - r.top) as i64 }
+    fn holds(r: &RECT, x: i32, y: i32) -> bool { x >= r.left && x < r.right && y >= r.top && y < r.bottom }
+    unsafe fn is_text_box(e: &IUIAutomationElement) -> bool {
+        matches!(e.CurrentControlType().map(|c| c.0).unwrap_or(0), 50004 | 50030)
+    }
+
+    /// Presses the smallest control at that spot through UI Automation, so the pointer never moves.
+    fn invoke_at(x: i32, y: i32) -> Result<(), String> {
+        use windows::core::Interface;
+        unsafe {
+            let mut hits: Vec<(i64, IUIAutomationElement)> = elements()?.into_iter()
+                .filter_map(|e| { let r = e.CurrentBoundingRectangle().ok()?; holds(&r, x, y).then(|| (area(&r), e)) }).collect();
+            hits.sort_by_key(|h| h.0);
+            for (_, e) in hits {
+                if is_text_box(&e) { *FIELD.lock().unwrap() = Some((x, y)); return Ok(()) }
+                macro_rules! try_pattern {
+                    ($id:expr, $ty:ty, $act:ident) => {
+                        if let Ok(p) = e.GetCurrentPattern($id).and_then(|u| u.cast::<$ty>()) { return p.$act().map_err(|e| e.to_string()) }
+                    };
+                }
+                try_pattern!(UIA_InvokePatternId, IUIAutomationInvokePattern, Invoke);
+                try_pattern!(UIA_TogglePatternId, IUIAutomationTogglePattern, Toggle);
+                try_pattern!(UIA_SelectionItemPatternId, IUIAutomationSelectionItemPattern, Select);
+                try_pattern!(UIA_ExpandCollapsePatternId, IUIAutomationExpandCollapsePattern, Expand);
+            }
+        }
+        Err(NOT_BG.into())
+    }
+
+    /// Adds text to the chosen (or only) text box of the background window.
+    fn set_text(text: &str) -> Result<(), String> {
+        use windows::core::Interface;
+        unsafe {
+            let at = *FIELD.lock().unwrap();
+            let mut boxes: Vec<IUIAutomationElement> = elements()?.into_iter()
+                .filter(|e| is_text_box(e))
+                .filter(|e| at.is_none_or(|(x, y)| e.CurrentBoundingRectangle().is_ok_and(|r| holds(&r, x, y))))
+                .collect();
+            if at.is_none() && boxes.len() != 1 { return Err("Say which box to click first, then what to type.".into()) }
+            boxes.sort_by_key(|e| e.CurrentBoundingRectangle().map(|r| area(&r)).unwrap_or(0));
+            let e = boxes.first().ok_or("I no longer see that text box.")?;
+            if e.CurrentIsPassword().map_err(|e| e.to_string())?.as_bool() { return Err("I never type into password fields.".into()) }
+            let v: IUIAutomationValuePattern = e.GetCurrentPattern(UIA_ValuePatternId).and_then(|u| u.cast()).map_err(|_| NOT_BG.to_string())?;
+            let old = v.CurrentValue().map_err(|e| e.to_string())?;
+            v.SetValue(&BSTR::from(format!("{}{text}", String::from_utf16_lossy(&old)))).map_err(|e| e.to_string())
+        }
+    }
+
     /// Starts the watcher thread once. Returns ms since the front app last changed, or None if hooks failed.
     pub fn ui_quiet_ms() -> Option<u64> {
+        if target().is_some() { return None }
         static STARTED: std::sync::Once = std::sync::Once::new();
         static OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         STARTED.call_once(|| {
@@ -218,6 +329,8 @@ mod imp {
 
     pub fn mark_own_input() { OWN_INPUT.store(last_input(), Ordering::SeqCst); }
     pub fn user_took_over() -> bool {
+        // In background mode the person is meant to keep working.
+        if target().is_some() { return false }
         let own = OWN_INPUT.load(Ordering::SeqCst);
         // Clicks on MeeAi's own windows (Stop, Open settings, an answer) are not taking over the PC.
         let mut fg = 0u32;
@@ -280,6 +393,7 @@ mod imp {
     }
 
     pub fn type_text(text: &str) -> Result<(), String> {
+        if target().is_some() { return set_text(text) }
         not_into_meeai();
         // Small batches: fast, but slow apps still get time to keep up and drop nothing.
         let units: Vec<u16> = text.encode_utf16().collect();
@@ -292,6 +406,7 @@ mod imp {
     }
 
     pub fn press(combo: &str) -> Result<(), String> {
+        if target().is_some() { return Err(NOT_BG.into()) }
         not_into_meeai();
         let (mods, key) = parse_combo(combo)?;
         let mut down: Vec<INPUT> = mods.iter().map(|m| key_input(*m, 0, KEYBD_EVENT_FLAGS(0))).collect();
@@ -302,12 +417,14 @@ mod imp {
     }
 
     pub fn scroll(dy: i32) -> Result<(), String> {
+        if target().is_some() { return Err(NOT_BG.into()) }
         // One wheel notch is 120 units; positive dy means "down", which is a negative wheel delta.
         send(&[mouse_input(MOUSEEVENTF_WHEEL, -dy * 120)])
     }
 
     /// Glides the pointer so the person can see where it is going and can grab it.
     pub fn click(x: i32, y: i32, right: bool, double: bool) -> Result<(), String> {
+        if target().is_some() { return if right || double { Err(NOT_BG.into()) } else { invoke_at(x, y) } }
         let mut p = windows::Win32::Foundation::POINT::default();
         unsafe { let _ = GetCursorPos(&mut p); }
         // A short visible glide (about 50 ms) so the person can follow the pointer.
@@ -327,6 +444,7 @@ mod imp {
 
     /// Press, glide, release: the person sees the drag happen and can grab the mouse to cancel it.
     pub fn drag(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<(), String> {
+        if target().is_some() { return Err(NOT_BG.into()) }
         unsafe { let _ = SetCursorPos(x1, y1); }
         std::thread::sleep(std::time::Duration::from_millis(60));
         send(&[mouse_input(MOUSEEVENTF_LEFTDOWN, 0)])?;
@@ -371,7 +489,7 @@ mod imp {
     /// Reads the controls of the window in front. This is the "screen understanding" that needs no
     /// vision model: Windows already knows the name and place of every button and field.
     pub fn screen_info() -> Result<ScreenInfo, String> {
-        let fg = unsafe { GetForegroundWindow() };
+        let fg = target().unwrap_or_else(|| unsafe { GetForegroundWindow() });
         if fg.0.is_null() {
             return Ok(ScreenInfo { window_title: String::new(), process: String::new(), controls: vec![] });
         }
@@ -456,6 +574,8 @@ mod imp {
             let p = process_name(*h).to_lowercase();
             p != "meeai" && (p == q || t.contains(&q))
         }).ok_or_else(|| format!("No open window matches \"{query}\"."))?;
+        // Background mode: work there without bringing it to the front.
+        if target().is_some() { set_target(h); return Ok(window_title(h)) }
         unsafe {
             if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); }
             // Windows only lets the foreground app hand over focus; a harmless Alt tap satisfies that rule.
@@ -466,34 +586,54 @@ mod imp {
         Ok(window_title(h))
     }
 
+    /// The primary screen (sw x sh) scaled into w x h pixels, BGRA.
+    unsafe fn grab(sw: i32, sh: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
+        use windows::Win32::Graphics::Gdi::*;
+        let screen = GetDC(None);
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, bmp.into());
+        SetStretchBltMode(mem, HALFTONE);
+        let copied = StretchBlt(mem, 0, 0, w, h, Some(screen), 0, 0, sw, sh, SRCCOPY).as_bool();
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
+        };
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        let rows = if copied { GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS) } else { 0 };
+        SelectObject(mem, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        if rows == 0 { return Err("Could not capture the screen.".into()); }
+        Ok(px)
+    }
+
+    pub fn capture() -> Result<Shot, String> {
+        if target().is_some() { return Err(NOT_BG.into()) }
+        unsafe {
+            let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            if width <= 0 || height <= 0 { return Err("Could not capture the screen.".into()) }
+            let w = width.min(1280);
+            let h = (height as i64 * w as i64 / width as i64) as i32;
+            Ok(Shot { data: base64(&bmp(w, h, &grab(width, height, w, h)?)), width, height })
+        }
+    }
+
     /// Reads text straight from pixels with the OCR that ships with Windows. Used when an app
     /// (a remote desktop, a canvas, a game) exposes nothing through UI Automation.
     pub fn ocr_screen() -> Result<Vec<Control>, String> {
         use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
         use windows::Media::Ocr::OcrEngine;
         use windows::Storage::Streams::DataWriter;
-        use windows::Win32::Graphics::Gdi::*;
+        // The screen shows whatever is in front, not the background window.
+        if target().is_some() { return Ok(vec![]) }
         unsafe {
             let w = GetSystemMetrics(SM_CXSCREEN);
             let h = GetSystemMetrics(SM_CYSCREEN);
             if w <= 0 || h <= 0 { return Ok(vec![]); }
-            let screen = GetDC(None);
-            let mem = CreateCompatibleDC(Some(screen));
-            let bmp = CreateCompatibleBitmap(screen, w, h);
-            let old = SelectObject(mem, bmp.into());
-            let copied = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY).is_ok();
-            let mut info = BITMAPINFO::default();
-            info.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
-            };
-            let mut px = vec![0u8; (w * h * 4) as usize];
-            let rows = if copied { GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS) } else { 0 };
-            SelectObject(mem, old);
-            let _ = DeleteObject(bmp.into());
-            let _ = DeleteDC(mem);
-            ReleaseDC(None, screen);
-            if rows == 0 { return Err("Could not capture the screen.".into()); }
+            let px = grab(w, h, w, h)?;
 
             let writer = DataWriter::new().map_err(|e| e.to_string())?;
             writer.WriteBytes(&px).map_err(|e| e.to_string())?;
@@ -526,6 +666,8 @@ mod imp {
     use super::*;
     const NO: &str = "Computer control is only available on Windows.";
     pub fn mark_own_input() {}
+    pub fn set_background(_: bool) -> Result<(), String> { Ok(()) }
+    pub fn capture() -> Result<Shot, String> { Err(NO.into()) }
     pub fn user_took_over() -> bool { false }
     pub fn open_app(app: &str) -> Result<(), String> { safe_app_name(app)?; Err(NO.into()) }
     pub fn open_in(b: &str, u: &str) -> Result<(), String> { browser_exe(b)?; safe_url(u)?; Err(NO.into()) }
@@ -585,5 +727,18 @@ mod tests {
         assert!(safe_url("https://mail.google.com/mail/?view=cm&fs=1&to=a%40b.com&body=hi").is_ok());
         assert!(safe_url("https://x.com/\" --evil").is_err());
         assert!(safe_url("file:///C:/x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+    #[test]
+    fn encodes_the_screen_picture() {
+        assert_eq!(base64(b"Man"), "TWFu");
+        assert_eq!(base64(b"Ma"), "TWE=");
+        assert_eq!(base64(b"M"), "TQ==");
+        let f = bmp(2, 1, &[0u8; 8]);
+        assert_eq!((&f[..2], f.len()), (&b"BM"[..], 62));
     }
 }

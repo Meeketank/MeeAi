@@ -74,6 +74,10 @@ export interface Bridge {
   screen(): Promise<ScreenInfo>
   /** Reads text from pixels when an app exposes no controls. */
   ocr(): Promise<Control[]>
+  /** Picture of the primary screen (base64 BMP) for the vision model. width/height are screen pixels. */
+  capture?(): Promise<{ data: string; width: number; height: number }>
+  /** Work inside the window behind MeeAi without the pointer or keyboard. */
+  background?(on: boolean): Promise<void>
   openApp(app: string): Promise<void>
   /** Opens a web link in a named browser. Optional: without it the default browser is used. */
   openIn?(browser: string, url: string): Promise<void>

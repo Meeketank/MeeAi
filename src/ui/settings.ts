@@ -63,6 +63,7 @@ function general(): HTMLElement {
     h('div', { class: 'card' }, h('h3', {}, 'Background and voice'),
       check('Start MeeAi quietly when I sign in to Windows', autostart, (v) => { autostart = v; if (inTauri()) void (v ? enable() : disable()) }),
       check(`Built-in AI on this PC for sentences I do not know yet (${view.brain.state === 'ready' ? 'ready' : view.brain.state === 'downloading' ? `downloading ${view.brain.pct}%` : view.brain.state})`, s.builtinAi, (v) => { update({ builtinAi: v }); if (v) startBrain(); else void invoke('brain_stop').catch(() => {}) }),
+      check('Work in the background: use the window behind me without taking your mouse (buttons and text boxes only)', s.background, (v) => update({ background: v })),
       check('Say what I am doing aloud ("Opening Word", "One moment, it is loading")', s.speakStatus, (v) => update({ speakStatus: v })),
       check('Speak warnings and questions aloud with an installed Windows voice', s.speakReplies, (v) => update({ speakReplies: v })),
       check('Start on the first part of a spoken request before I finish the sentence', s.actWhileSpeaking, (v) => update({ actWhileSpeaking: v })),
@@ -71,12 +72,44 @@ function general(): HTMLElement {
       listenKeyField(),
       h('p', { class: 'muted' }, `Press ${s.listenKey} to start listening and again to stop. Commands run as you say them.`),
       h('p', { class: 'muted' }, `Closing the window keeps ${BRAND.name} running in the tray. Quit from the tray menu.`)),
+    cloudCard(), mcpCard(),
     h('div', { class: 'card' }, h('h3', {}, 'About'),
       h('p', {}, `${BRAND.name} 0.1.0${build ? `, build ${build}` : ''}. Alternative name idea: ${BRAND.altName}.`),
       h('p', { class: 'muted' }, t('No account, no analytics. On start it asks GitHub whether a newer build exists and offers it; nothing installs without your click.')),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { void checkUpdate(true).then(() => { if (view.update) go('home') }) } }, t('Check for updates')), view.updating ? h('span', { class: 'muted' }, view.updating) : null),
       h('button', { class: 'btn', onclick: () => { update({ onboarded: false }) ; location.reload() } }, 'Show the welcome tour again')),
   )
+}
+
+/** Off by default. Uses the person's own account. */
+function cloudCard() {
+  const s = settings()
+  const provider = h('select', {}, [['', 'This PC only (default)'], ['openai', 'OpenAI'], ['anthropic', 'Anthropic Claude'], ['gemini', 'Google Gemini'], ['openrouter', 'OpenRouter']].map(([v, l]) => h('option', { value: v, selected: v === s.cloudProvider }, l))) as HTMLSelectElement
+  provider.addEventListener('change', () => update({ cloudProvider: provider.value as typeof s.cloudProvider }))
+  const model = h('input', { type: 'text', value: s.cloudModel, placeholder: 'Model ID from your provider' }) as HTMLInputElement
+  model.addEventListener('change', () => update({ cloudModel: model.value.trim() }))
+  const key = h('input', { type: 'password', placeholder: 'API key' }) as HTMLInputElement
+  const msg = h('span', { class: 'muted' }, '')
+  const save = () => void invoke('cloud_set_key', { provider: provider.value, key: key.value })
+    .then(() => { key.value = ''; msg.textContent = 'Key saved in Windows Credential Manager.' }, (e) => { msg.textContent = String(e) })
+  return h('div', { class: 'card' }, h('h3', {}, 'Cloud AI (optional)'),
+    h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Who thinks', provider), h('label', { class: 'field' }, 'Model', model), h('label', { class: 'field' }, 'Key', key)),
+    h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: save }, 'Save key'), msg),
+    h('p', { class: 'muted' }, 'With a cloud provider, your request, names of controls on screen and, when it has to look for something, a picture of your screen are sent to that provider. They bill you.'))
+}
+
+/** Lets Claude Code, Codex or Cursor use MeeAi. */
+function mcpCard() {
+  const s = settings()
+  const msg = h('p', { class: 'muted' }, s.mcpToken ? `claude mcp add --transport http meeai http://127.0.0.1:39283/mcp --header "Authorization: Bearer ${s.mcpToken}"` : 'Off.')
+  const toggle = () => {
+    const token = settings().mcpToken ? '' : crypto.randomUUID() + crypto.randomUUID()
+    void invoke('mcp_set', { token: token || null }).then(() => { update({ mcpToken: token }); msg.textContent = token ? `claude mcp add --transport http meeai http://127.0.0.1:39283/mcp --header "Authorization: Bearer ${token}"` : 'Off.'; button.textContent = token ? 'Turn off' : 'Turn on' }, (e) => { msg.textContent = String(e) })
+  }
+  const button = h('button', { class: 'btn small', onclick: toggle }, s.mcpToken ? 'Turn off' : 'Turn on')
+  return h('div', { class: 'card' }, h('h3', {}, 'Other AI agents (MCP)'),
+    h('p', { class: 'muted' }, 'Lets a coding agent on this PC ask MeeAi to do things, or read the window in front. You are asked before every task. Keep the token private.'),
+    h('div', { class: 'row' }, button), msg)
 }
 
 /** A key name from a key press, in the form the shortcut setter reads ("Ctrl+Alt+K"); null for a lone modifier. */

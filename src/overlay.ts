@@ -24,6 +24,11 @@ function paint() {
   document.body.style.setProperty('--s', `${s.noteSize}px`)
 }
 
+const buddy = document.getElementById('buddy')!
+// Sits just below and right of the target, so it never covers what is being clicked.
+const flyTo = (p: { x: number; y: number }) => { buddy.style.transform = `translate(${Math.min(p.x + 18, innerWidth - 56)}px, ${Math.min(p.y + 24, innerHeight - 56)}px)` }
+const flyHome = () => { buddy.style.transform = '' }
+
 bus.on<Note>('annotate', async ({ x, y, label }) => {
   await refreshOrigin(); paint()
   const p = at(x, y)
@@ -35,6 +40,7 @@ bus.on<Note>('annotate', async ({ x, y, label }) => {
   tag.textContent = label
   Object.assign(tag.style, { left: `${Math.min(p.x + 36, innerWidth - 360)}px`, top: `${Math.max(p.y - 14, 8)}px` })
   layer.replaceChildren(ring, tag)
+  flyTo(p)
 })
 
 bus.on<Note[]>('marks', async (marks) => {
@@ -50,7 +56,7 @@ bus.on<Note[]>('marks', async (marks) => {
   }))
 })
 
-bus.on('clear', () => layer.replaceChildren())
+bus.on('clear', () => { layer.replaceChildren(); flyHome() })
 
 const pill = document.getElementById('pill')!
 const pillText = document.getElementById('pilltext')!
@@ -59,6 +65,7 @@ bus.on<{ on: boolean; mode: string; edge?: boolean }>('aura', ({ on, mode, edge 
   aura.className = on && edge !== false ? `aura on ${mode}` : 'aura'
   // shortcut: centred on the overlay, which spans every monitor; with two side by side it sits between them.
   pill.className = on ? `pill on ${mode}` : 'pill'
+  buddy.className = on ? `buddy on ${mode}` : 'buddy'
   if (on) pillText.textContent = PILL[mode] ?? ''
   if (!on) caption.classList.remove('on')
 })

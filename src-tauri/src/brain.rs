@@ -21,7 +21,7 @@ pub const STT_PORT: u16 = 39282;
 pub struct Model { pub label: &'static str, file: &'static str, url: &'static str, sha256: &'static str, pub bytes: u64 }
 
 /// Download order: the brain every PC can run, the voice, then the big brain.
-pub const MODELS: [Model; 4] = [
+pub const MODELS: [Model; 6] = [
     Model { label: "MeeAi brain", file: "Qwen3.5-4B-Q4_K_M.gguf",
         url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
         sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", bytes: 2_740_937_888 },
@@ -34,11 +34,21 @@ pub const MODELS: [Model; 4] = [
     Model { label: "MeeAi full brain", file: "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
         url: "https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
         sha256: "6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0", bytes: 18_556_686_752 },
+    Model { label: "MeeAi eyes", file: "mmproj-F16.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+        sha256: "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864", bytes: 672_423_616 },
+    Model { label: "MeeAi big eyes", file: "Qwen3.5-9B-mmproj-F16.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/mmproj-F16.gguf",
+        sha256: "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f", bytes: 918_166_080 },
 ];
 const SMALL: usize = 0;
 const VOICE: usize = 1;
 const BIG: usize = 2;
 const FULL: usize = 3;
+const EYES: usize = 4;
+const BIG_EYES: usize = 5;
+/// The vision part of a brain. The 30B brain reads text only.
+pub fn eyes(which: usize) -> Option<usize> { match which { SMALL => Some(EYES), BIG => Some(BIG_EYES), _ => None } }
 
 /// Total memory of the PC.
 #[cfg(windows)]
@@ -58,7 +68,9 @@ pub fn tier(ram: u64, vram: u64) -> usize {
 /// The models this PC downloads: the 3B fallback and the voice always, plus its best brain.
 pub fn needed(ram: u64, vram: u64) -> Vec<usize> {
     let t = tier(ram, vram);
-    if t == SMALL { vec![SMALL, VOICE] } else { vec![SMALL, VOICE, t] }
+    let mut v = if t == SMALL { vec![SMALL, VOICE] } else { vec![SMALL, VOICE, t] };
+    v.extend(eyes(t));
+    v
 }
 
 /// Video memory of the largest graphics card, from what Windows records for each display adapter.
@@ -93,6 +105,8 @@ pub struct Brain {
     pub url: String,
     /// Voice address once ready (empty if the voice server could not start).
     pub stt_url: String,
+    /// The loaded brain can look at a picture of the screen.
+    pub vision: bool,
 }
 
 static STATE: Mutex<Option<Brain>> = Mutex::new(None);
@@ -178,16 +192,25 @@ fn run(app: &AppHandle) -> Result<(), String> {
     let stt = format!("http://127.0.0.1:{STT_PORT}");
     // The best brain first; if it will not load (too little free memory, a graphics driver problem), the 3B brain.
     let mut last = String::new();
+    let mut tries = Vec::new();
     for pick in if t != SMALL && verified(&dir, &MODELS[t]) { vec![t, SMALL] } else { vec![SMALL] } {
+        let see = eyes(pick).filter(|&i| verified(&dir, &MODELS[i]));
+        if see.is_some() { tries.push((pick, see)) }
+        // Without the eyes it needs less memory and still reads sentences.
+        tries.push((pick, None));
+    }
+    for (pick, see) in tries {
         engines::stop(&state, "llm");
         let gpu = use_big(vram) && pick != SMALL;
-        if let Err(e) = engines::start(&state, "llm", &llama, brain_args(pick, &path(&MODELS[pick]), gpu, &threads), LLM_PORT) { last = e; continue }
+        let mut args = brain_args(pick, &path(&MODELS[pick]), gpu, &threads);
+        if let Some(i) = see { args.extend(["--mmproj".into(), path(&MODELS[i])]) }
+        if let Err(e) = engines::start(&state, "llm", &llama, args, LLM_PORT) { last = e; continue }
         // llama-server answers /health with 200 once it can take requests; a big brain takes a while from a slow disk.
         for _ in 0..360 {
             std::thread::sleep(std::time::Duration::from_millis(500));
             if healthy(&format!("{url}/health")) {
                 let stt_url = if stt_ok && healthy(&stt) { stt } else { String::new() };
-                set(app, Brain { state: "ready".into(), pct: 100, item: MODELS[pick].label.into(), url, stt_url, ..Default::default() });
+                set(app, Brain { state: "ready".into(), pct: 100, item: MODELS[pick].label.into(), url, stt_url, vision: see.is_some(), ..Default::default() });
                 return Ok(())
             }
             if !engines::status(&state).iter().any(|s| s.name == "llm" && s.running) { last = "The built-in AI stopped while loading. Your PC may be low on free memory.".into(); break }
@@ -269,7 +292,7 @@ mod tests {
         assert_eq!(pct(total, 0, 0), 0);
         assert!((49..=50).contains(&pct(total, 0, total / 2)));
         assert_eq!(pct(total, total - 10, 10), 99);
-        assert!(MODELS.iter().all(|m| m.sha256.len() == 64 && m.url.starts_with("https://huggingface.co/") && m.url.contains(m.file)));
+        assert!(MODELS.iter().all(|m| m.sha256.len() == 64 && m.url.starts_with("https://huggingface.co/") && m.url.contains(m.file.trim_start_matches("Qwen3.5-9B-"))));
     }
     #[test]
     fn picks_the_big_brain_only_with_a_real_graphics_card() {
@@ -284,7 +307,8 @@ mod tests {
         assert_eq!(tier(16 * GB, 0), SMALL);
         assert_eq!(tier(16 * GB, 8 * GB), BIG);
         assert_eq!(tier(31 * GB, 0), FULL);
-        assert_eq!(needed(8 * GB, 0), vec![SMALL, VOICE]);
+        assert_eq!(needed(8 * GB, 0), vec![SMALL, VOICE, EYES]);
+        assert_eq!(needed(16 * GB, 8 * GB), vec![SMALL, VOICE, BIG, BIG_EYES]);
         assert_eq!(needed(64 * GB, 12 * GB), vec![SMALL, VOICE, FULL]);
         assert!(brain_args(FULL, "m", true, "4").contains(&"--cpu-moe".to_string()));
         assert!(brain_args(SMALL, "m", false, "4").contains(&"none".to_string()));
