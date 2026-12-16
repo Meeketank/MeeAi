@@ -68,11 +68,22 @@ let auraMode = 'off:true'
 function syncAura() {
   const busyNow = ['running', 'waiting', 'paused'].includes(view.state)
   // The top pill shows whenever MeeAi is on; the edge glow only when the Aura setting is on.
-  const mode = view.state === 'waiting' ? 'asking' : busyNow ? 'acting' : view.holding || view.listening ? (view.dictating ? 'dictating' : 'listening') : 'off'
+  const idle = view.holding || view.listening ? (view.dictating ? 'dictating' : 'listening') : 'off'
+  const thinking = view.log.at(-1)?.text === 'Let me think about that.'
+  const mode = view.state === 'waiting' ? 'asking' : view.state === 'paused' ? 'paused' : busyNow ? (thinking ? 'thinking' : 'acting') : flash || idle
   const key = `${mode}:${settings().edgeGlow}`
   if (key === auraMode || !inTauri()) { auraMode = key; return }
   auraMode = key
-  void invoke('aura', { on: mode !== 'off', mode, edge: settings().edgeGlow })
+  // Once everything is off the overlay window can be hidden.
+  void invoke('aura', { on: mode !== 'off', mode, edge: settings().edgeGlow }).then(() => { if (mode === 'off') void bridge.clearAnnotations() })
+}
+/** The companion stays a moment to show how a task ended. */
+let flash = ''
+let flashTimer = 0
+function showEnd(mode: 'done' | 'error') {
+  flash = mode
+  clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => { flash = ''; syncAura() }, 2200)
 }
 function caption(text: string, kind: 'you' | 'me') {
   if (settings().captions) void bus.emit('caption', { text, kind })
@@ -142,6 +153,7 @@ function build(): Session {
     onState: (st) => {
       if (!mine()) return
       view.state = st
+      if (st === 'done' || st === 'failed') showEnd(st === 'done' && !view.log.some((e) => e.level === 'warn' || e.level === 'blocked') ? 'done' : 'error')
       if (st === 'done' && settings().speakStatus) say('Done.')
       if (st === 'failed' && settings().speakStatus) say(view.log.filter((e) => e.level === 'warn').at(-1)?.text.split('. ')[0] ?? 'That did not work.')
       if (['done', 'stopped', 'failed'].includes(st)) finish()

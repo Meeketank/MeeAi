@@ -345,6 +345,24 @@ pub fn run() {
         ])
         .setup(move |app| {
             let h = app.handle();
+            // The companion follows the pointer while it waits, so the overlay needs to know where it is.
+            #[cfg(windows)]
+            {
+                let h = h.clone();
+                std::thread::spawn(move || {
+                    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+                    let mut last = (0, 0);
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_millis(60));
+                        if !AURA.load(Ordering::SeqCst) { continue }
+                        let mut p = windows::Win32::Foundation::POINT::default();
+                        if unsafe { GetCursorPos(&mut p) }.is_ok() && (p.x, p.y) != last {
+                            last = (p.x, p.y);
+                            let _ = h.emit_to("overlay", "cursor", serde_json::json!({ "x": p.x, "y": p.y }));
+                        }
+                    }
+                });
+            }
             // Esc twice within a second stops everything (idea from Freefall). Watched, never swallowed.
             #[cfg(windows)]
             {

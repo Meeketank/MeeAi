@@ -25,9 +25,31 @@ function paint() {
 }
 
 const buddy = document.getElementById('buddy')!
-// Sits just below and right of the target, so it never covers what is being clicked.
-const flyTo = (p: { x: number; y: number }) => { buddy.style.transform = `translate(${Math.min(p.x + 18, innerWidth - 56)}px, ${Math.min(p.y + 24, innerHeight - 56)}px)` }
-const flyHome = () => { buddy.style.transform = '' }
+const bubble = document.getElementById('bubble')!
+// Sits just below and right of the spot, so it never covers what is being clicked.
+function moveTo(p: { x: number; y: number }) {
+  buddy.style.transform = `translate(${Math.min(p.x + 18, innerWidth - 56)}px, ${Math.min(p.y + 24, innerHeight - 56)}px)`
+  buddy.classList.toggle('flip', p.x > innerWidth - 380)
+}
+// While it is aimed at a target it stays there; otherwise it follows your pointer.
+let aimed = false
+let pointer = { x: 0, y: 0 }
+function flyTo(p: { x: number; y: number }) {
+  aimed = true
+  buddy.classList.add('flying')
+  moveTo(p)
+  setTimeout(() => buddy.classList.remove('flying'), 500)
+}
+function flyHome() { aimed = false; moveTo(pointer) }
+bus.on<{ x: number; y: number }>('cursor', async ({ x, y }) => {
+  if (!buddy.classList.contains('on')) return
+  pointer = at(x, y)
+  if (!aimed) moveTo(pointer)
+})
+function say(text: string) {
+  bubble.textContent = text
+  bubble.classList.toggle('on', !!text)
+}
 
 bus.on<Note>('annotate', async ({ x, y, label }) => {
   await refreshOrigin(); paint()
@@ -60,13 +82,17 @@ bus.on('clear', () => { layer.replaceChildren(); flyHome() })
 
 const pill = document.getElementById('pill')!
 const pillText = document.getElementById('pilltext')!
-const PILL: Record<string, string> = { listening: 'Listening', dictating: 'Typing what you say', acting: 'Working', asking: 'Needs you' }
+const PILL: Record<string, string> = { thinking: 'Thinking', paused: 'Paused', done: 'Done', error: 'Needs a look', listening: 'Listening', dictating: 'Typing what you say', acting: 'Working', asking: 'Needs you' }
 bus.on<{ on: boolean; mode: string; edge?: boolean }>('aura', ({ on, mode, edge }) => {
   aura.className = on && edge !== false ? `aura on ${mode}` : 'aura'
   // shortcut: centred on the overlay, which spans every monitor; with two side by side it sits between them.
   pill.className = on ? `pill on ${mode}` : 'pill'
-  buddy.className = on ? `buddy on ${mode}` : 'buddy'
+  const flip = buddy.classList.contains('flip') ? ' flip' : ''
+  buddy.className = on ? `buddy on ${mode}${flip}` : 'buddy'
+  if (on) void refreshOrigin()
+  else { say(''); aimed = false }
   if (on) pillText.textContent = PILL[mode] ?? ''
+  buddy.style.setProperty('--lvl', '0')
   if (!on) caption.classList.remove('on')
 })
 
@@ -74,10 +100,17 @@ bus.on<{ on: boolean; mode: string; edge?: boolean }>('aura', ({ on, mode, edge 
 bus.on<{ level: number }>('aura-level', ({ level }) => {
   aura.style.setProperty('--lvl', String(Math.min(1, level)))
   pill.style.setProperty('--lvl', String(Math.min(1, level)))
+  buddy.style.setProperty('--lvl', String(Math.min(1, level)))
 })
 
 let hideCaption = 0
 bus.on<{ text: string; kind?: string }>('caption', ({ text, kind }) => {
+  if (buddy.classList.contains('on')) {
+    say(text)
+    clearTimeout(hideCaption)
+    hideCaption = window.setTimeout(() => say(''), 4500)
+    return
+  }
   caption.textContent = text
   caption.className = `caption on ${kind ?? ''}`
   clearTimeout(hideCaption)
