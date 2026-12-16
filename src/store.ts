@@ -27,6 +27,11 @@ export interface Settings {
   builtinAi: boolean
   /** Work inside the window behind MeeAi without moving the pointer. */
   background: boolean
+  /** Empty: the AI on this PC. Otherwise the person's own cloud account; the key is kept by Windows, not here. */
+  cloudProvider: '' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
+  cloudModel: string
+  /** Set while the MCP server is on. */
+  mcpToken: string
   hearAlways: boolean
   noteColor: string
   noteBackground: string
@@ -65,6 +70,9 @@ export const DEFAULTS: Settings = {
   speakStatus: true,
   builtinAi: true,
   background: false,
+  cloudProvider: '',
+  cloudModel: '',
+  mcpToken: '',
   hearAlways: false,
   noteColor: '#ffffff',
   noteBackground: '#6d5ae6',

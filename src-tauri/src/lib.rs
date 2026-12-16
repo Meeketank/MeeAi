@@ -5,6 +5,8 @@ mod update;
 mod smoke;
 mod engines;
 mod brain;
+mod cloud;
+mod mcp;
 mod native;
 
 use engines::Engines;
@@ -98,6 +100,15 @@ async fn scroll(dy: i32) -> Result<(), String> { blocking(move || native::scroll
 async fn set_background(on: bool) -> Result<(), String> { blocking(move || native::set_background(on)).await? }
 #[tauri::command]
 async fn capture_screen() -> Result<native::Shot, String> { blocking(native::capture).await? }
+
+#[tauri::command]
+async fn cloud_set_key(provider: String, key: String) -> Result<(), String> { blocking(move || cloud::set_key(&provider, &key)).await? }
+#[tauri::command]
+async fn cloud_chat(provider: String, body: String) -> Result<String, String> { blocking(move || cloud::chat(&provider, &body)).await? }
+#[tauri::command]
+fn mcp_set(app: AppHandle, token: Option<String>) -> Result<(), String> { mcp::set(app, token) }
+#[tauri::command]
+fn mcp_reply(id: u64, ok: bool, text: String) { mcp::reply(id, ok, text) }
 
 #[tauri::command]
 fn mark_own_input() { native::mark_own_input() }
@@ -328,12 +339,30 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over, set_background, capture_screen,
+            screen_info, ocr_screen, list_windows, focus_window, annotate_marks, open_app, open_in, ui_quiet_ms, list_apps, launch_app, click, drag, type_text, press, scroll, mark_own_input, user_took_over, set_background, capture_screen, cloud_set_key, cloud_chat, mcp_set, mcp_reply,
             annotate, aura, clear_annotations, show_bar, hide_bar, show_main, stop_all,
             app_build, selftest, selftest_done, update_check, update_install, speech::speech_start, speech::speech_stop, brain_prepare, brain_status, brain_stop, setup_mode, setup_start, setup_done, set_listen_key, engine_start, engine_stop, engine_status, data_dir, write_text, read_text
         ])
         .setup(move |app| {
             let h = app.handle();
+            // Esc twice within a second stops everything (idea from Freefall). Watched, never swallowed.
+            #[cfg(windows)]
+            {
+                let h = h.clone();
+                std::thread::spawn(move || {
+                    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+                    let (mut down, mut last) = (false, None::<std::time::Instant>);
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                        let now = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } < 0;
+                        if now && !down {
+                            if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1)) { stop_all(h.clone()); last = None }
+                            else { last = Some(std::time::Instant::now()) }
+                        }
+                        down = now;
+                    }
+                });
+            }
             let taken: Vec<&str> = [(summon_key, "Ctrl+Alt+Space"), (stop_key, "Ctrl+Alt+X"), (listen_key, "Ctrl+Alt+M")]
                 .into_iter().filter(|(k, _)| h.global_shortcut().register(*k).is_err()).map(|(_, n)| n).collect();
             if !taken.contains(&"Ctrl+Alt+Space") { *LISTEN_KEY.lock().unwrap() = Some(summon_key); }

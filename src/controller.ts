@@ -1,6 +1,9 @@
-import { Session, type StepMetric } from './core/session'
+import { trustFor } from './core/trust'
+import { Session, type StepMetric, readable } from './core/session'
 import { ClauseCommitter } from './core/stream'
 import { parseRules, notes } from './core/rules'
+import { cloudFetch } from './core/cloud'
+import { redact } from './core/redact'
 import { localPlanner, localSeer, localWriter } from './core/llm'
 import { findByName, fill, markUsed } from './core/playbooks'
 import { isStopWord } from './core/parser'
@@ -84,6 +87,25 @@ function level(l: number) {
   if (now - lastLevelSent > 60) { lastLevelSent = now; void bus.emit('aura-level', { level: l }) }
 }
 
+/** The model that answers: the person's cloud provider if set up, else the one on this PC. */
+function brain(): { url: string; fetcher: typeof fetch; vision: boolean; cloud: boolean } {
+  const s = settings()
+  if (s.cloudProvider && s.cloudModel)
+    return { url: 'http://127.0.0.1', fetcher: cloudFetch(s.cloudProvider, s.cloudModel, (provider, body) => invoke<string>('cloud_chat', { provider, body })), vision: true, cloud: true }
+  const ready = view.brain.state === 'ready'
+  return { url: ready ? view.brain.url : s.llmUrl, fetcher: (...a) => fetch(...a), vision: ready && view.brain.vision, cloud: false }
+}
+
+/** Cloud providers do not read BMP. */
+async function toJpeg(bmp: string): Promise<string> {
+  const img = await createImageBitmap(new Blob([Uint8Array.from(atob(bmp), (c) => c.charCodeAt(0))], { type: 'image/bmp' }))
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width
+  canvas.height = img.height
+  canvas.getContext('2d')!.drawImage(img, 0, 0)
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
 function build(): Session {
   // A replaced session may still report while it winds down; only the current one updates the screen.
   const mine = () => session === s
@@ -91,15 +113,16 @@ function build(): Session {
     bridge,
     rules: () => parseRules(settings().rules),
     speak: (text) => say(text),
-    compose: (prompt) => localWriter(view.brain.state === 'ready' ? view.brain.url : settings().llmUrl)(prompt),
+    compose: (prompt) => { const m = brain(); return localWriter(m.url, m.fetcher)(prompt) },
     narrate: (text) => { caption(text, 'me'); if (settings().speakStatus) say(text) },
     trust: effectiveTrust,
     pace: () => settings().pace,
-    plan: (t, screen) => localPlanner(view.brain.state === 'ready' ? view.brain.url : settings().llmUrl, () => notes(parseRules(settings().rules)))(t, screen),
+    plan: (t, screen) => { const m = brain(); return localPlanner(m.url, () => notes(parseRules(settings().rules)), m.fetcher)(t, screen) },
     see: async (want) => {
-      if (view.brain.state !== 'ready' || !view.brain.vision || !bridge.capture) return null
+      const m = brain()
+      if (!m.vision || !bridge.capture) return null
       const shot = await bridge.capture()
-      const p = await localSeer(view.brain.url)(shot.data, want)
+      const p = await localSeer(m.url, m.fetcher)(m.cloud ? await toJpeg(shot.data) : shot.data, want)
       return p && { x: Math.round(p.x * shot.width), y: Math.round(p.y * shot.height) }
     },
     memory: { get: () => settings().memory, set: (m) => update({ memory: m }) },
@@ -464,3 +487,29 @@ export async function selfTest() {
   while (Date.now() - t0 < 120000 && !(view.task && ['done', 'stopped', 'failed'].includes(view.state))) await new Promise((r) => setTimeout(r, 250))
   await invoke('selftest_done', { report: JSON.stringify({ state: view.state, task: view.task, log: view.log, metrics: view.metrics }) })
 }
+
+/** Requests from other agents over MCP. Each task needs the person's OK, then runs like any typed command. */
+export async function mcpCall(tool: string, arg: string): Promise<{ ok: boolean; text: string }> {
+  if (tool === 'stop') { stop(); return { ok: true, text: 'Stopped.' } }
+  if (tool === 'read_screen') {
+    const screen = await bridge.screen()
+    if (trustFor(screen.process, effectiveTrust()) === 'hands-off') return { ok: false, text: 'That program is set to hands-off.' }
+    return { ok: true, text: redact(`${screen.windowTitle}\n${readable(screen)}`).slice(0, 8000) }
+  }
+  if (busy() || askResolve || !arg.trim()) return { ok: false, text: 'MeeAi is busy, or the instruction was empty.' }
+  const allowed = await new Promise<boolean>((res) => {
+    view.ask = { id: ++askId, question: `Another program asks MeeAi to: "${arg}". Allow?` }
+    askResolve = res
+    publish()
+    if (inTauri()) void cmd.showMain()
+  })
+  if (!allowed) return { ok: false, text: 'The person said no.' }
+  await run(arg)
+  while (busy()) await new Promise((r) => setTimeout(r, 200))
+  return { ok: view.state === 'done', text: redact(view.log.map((e) => e.text).join('\n')).slice(0, 8000) || view.state }
+}
+void bus.on<{ id: number; tool: string; arg: string }>('meeai://mcp', async ({ id, tool, arg }) => {
+  const r = await mcpCall(tool, arg).catch((e) => ({ ok: false, text: String(e) }))
+  await invoke('mcp_reply', { id, ...r })
+})
+if (inTauri() && settings().mcpToken) void invoke('mcp_set', { token: settings().mcpToken }).catch((e) => caption(String(e), 'me'))

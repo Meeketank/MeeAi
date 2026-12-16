@@ -291,7 +291,7 @@ mod imp {
             if e.CurrentIsPassword().map_err(|e| e.to_string())?.as_bool() { return Err("I never type into password fields.".into()) }
             let v: IUIAutomationValuePattern = e.GetCurrentPattern(UIA_ValuePatternId).and_then(|u| u.cast()).map_err(|_| NOT_BG.to_string())?;
             let old = v.CurrentValue().map_err(|e| e.to_string())?;
-            v.SetValue(&BSTR::from(format!("{old}{text}"))).map_err(|e| e.to_string())
+            v.SetValue(&BSTR::from(format!("{}{text}", String::from_utf16_lossy(&old)))).map_err(|e| e.to_string())
         }
     }
 
@@ -627,7 +627,6 @@ mod imp {
         use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
         use windows::Media::Ocr::OcrEngine;
         use windows::Storage::Streams::DataWriter;
-        use windows::Win32::Graphics::Gdi::*;
         // The screen shows whatever is in front, not the background window.
         if target().is_some() { return Ok(vec![]) }
         unsafe {

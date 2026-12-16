@@ -32,12 +32,13 @@
       <p class="eyebrow">For Windows 10 and 11</p>
       <h1>Your PC, on your voice.</h1>
       <p class="lead">A voice assistant that controls your Windows computer.</p>
-      <p class="lead">MeeAi lives in your tray. Say what you want, and it reads the screen, moves the pointer, types, and points things out while you watch. Its AI runs on your own machine, with no account and no API key.</p>
+      <p class="lead">MeeAi lives in your tray. Say what you want, and it reads the screen, moves the pointer, types, and points things out while you watch. Its AI runs on your own machine by default, with no account and no API key.</p>
       <div class="cta">
         <a id="dl" class="btn primary big" href="#download">Download for Windows</a>
         <a class="btn big" href="#features">See what it can do</a>
       </div>
       <p class="fine" id="dlinfo">Free. Installer for Windows 10 and 11, 64-bit.</p>
+      <div class="buddy" aria-hidden="true"></div>
       <div class="mock" aria-hidden="true">
         <div class="mockbar"><span class="orbmini"></span><span class="typing">open excel, then find the monthly report</span><kbd>Ctrl+Alt+Space</kbd></div>
         <div class="mockrow"><i class="d a"></i>Open Excel</div>
@@ -64,6 +65,8 @@
         <article><h3>Using a PC with less typing</h3><p>Open apps, click by number and dictate, if a mouse or keyboard is hard to use.</p></article>
         <article><h3>Learning an app</h3><p>Teach me mode points at each control while you do the clicking.</p></article>
         <article><h3>Everyday settings</h3><p>Volume, screenshots, Bluetooth, file search and more.</p></article>
+        <article><h3>Bring your own model</h3><p>Optional: use OpenAI, Claude, Gemini or OpenRouter with your own key.</p></article>
+        <article><h3>Works with coding agents</h3><p>Turn on the MCP server and Claude Code, Codex or Cursor can ask MeeAi to act, with your OK each time.</p></article>
         <article><h3>Working alongside it</h3><p>Background mode presses buttons and fills text boxes in the window behind, without taking your mouse.</p></article>
       </div>
     </section>
@@ -91,6 +94,7 @@
       <h2>You stay in charge</h2>
       <div class="cols">
         <ul class="ticks">
+          <li>Press <kbd>Esc</kbd> twice to stop everything.</li>
           <li>Touch the mouse or keyboard and it pauses instantly.</li>
           <li>A visible Stop button, a tray command and <kbd>Ctrl+Alt+X</kbd> always work.</li>
           <li>It asks before deleting, sending, paying, ordering, or anything irreversible.</li>
@@ -106,7 +110,7 @@
         <article><h3>What is built in</h3><p>Screen reading, mouse and keyboard control, the safety layer, the tray and hotkeys. No model and no internet needed.</p></article>
         <article><h3>The AI models</h3><p>A local language and vision model (llama.cpp) and private speech recognition (whisper.cpp). The installer downloads them once, several gigabytes, and checks each file.</p></article>
         <article class="warn"><h3>Honest limits</h3><p>Small local models are weaker than the largest cloud ones. Complicated tasks need shorter steps, and Preview first is a good habit. Its vision can miss small icons, so it asks before clicking something it found by looking. PCs with 32 GB of memory or more currently run a text-only model.</p></article>
-        <article><h3>What leaves your PC</h3><p>No account and no analytics. It asks GitHub whether a newer version exists. Windows speech, the default voice engine when available, sends audio to Microsoft: choose MeeAi private voice in Settings to keep it on your PC.</p></article>
+        <article><h3>What leaves your PC</h3><p>No account and no analytics. If you choose a cloud model, your requests and sometimes a picture of your screen go to that provider. MeeAi also asks GitHub whether a newer version exists. Windows speech, the default voice engine when available, sends audio to Microsoft: choose MeeAi private voice in Settings to keep it on your PC.</p></article>
       </div>
     </section>
 

@@ -31,3 +31,8 @@ footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; 
 .btn.disabled { opacity: .55; pointer-events: none; }
 .num { display:inline-grid; place-items:center; width:30px; height:30px; margin:0 0 10px; border-radius:50%; background:var(--grad); color:#07080f; font-weight:700; }
 @media (max-width:700px) { .top nav a:not(.btn):not([href="/about"]) { display:none; } footer { flex-direction:column; gap:10px; } }
+.buddy { position:relative; width:64px; height:64px; margin:28px auto -14px; border-radius:50%; background:radial-gradient(circle at 32% 28%,#fff,#6ee7ff 30%,#a78bfa 78%); box-shadow:0 0 36px rgba(167,139,250,.8); animation:float 3.5s ease-in-out infinite; }
+.buddy::before,.buddy::after { content:""; position:absolute; top:24px; width:8px; height:14px; border-radius:5px; background:#12142a; animation:blink 4s infinite; } .buddy::before { left:19px; } .buddy::after { right:19px; }
+.mockrow { animation:rise .5s both; } .mockrow:nth-child(3) { animation-delay:.7s; } .mockrow:nth-child(4) { animation-delay:1.4s; }
+@keyframes float { 50% { transform:translate(60px,-8px); } } @keyframes blink { 94% { transform:scaleY(1) } 96% { transform:scaleY(.1) } } @keyframes rise { from { opacity:0; transform:translateY(8px); } }
+@media (prefers-reduced-motion:reduce) { .buddy,.buddy::before,.buddy::after,.mockrow { animation:none; } }

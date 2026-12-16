@@ -1,6 +1,6 @@
 # MeeAi
 
-A private, supervised AI assistant that uses your Windows PC for you. It lives in the tray, listens, reads the screen, moves the pointer, types, and points things out while you watch. It runs on your machine: no cloud, no API key, nothing phones home.
+A private, supervised AI assistant that uses your Windows PC for you. It lives in the tray, listens, reads the screen, moves the pointer, types, and points things out while you watch. By default its AI runs on your machine with no API key. Cloud models (your own key) and an MCP server for coding agents are optional and off until you turn them on. Double-Esc stop and background mode follow ideas from [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
 
 Short alternative name: **Axon** (one constant in `src/core/brand.ts`).
 

@@ -134,13 +134,14 @@ export function localSeer(baseUrl: string, fetcher: typeof fetch = fetch) {
           temperature: 0, max_tokens: 60,
           response_format: { type: 'json_object', schema: { type: 'object', properties: { found: { type: 'boolean' }, x: { type: 'integer' }, y: { type: 'integer' } }, required: ['found', 'x', 'y'] } },
           messages: [{ role: 'user', content: [
-            { type: 'image_url', image_url: { url: `data:image/bmp;base64,${image}` } },
+            { type: 'image_url', image_url: { url: image.startsWith('data:') ? image : `data:image/bmp;base64,${image}` } },
             { type: 'text', text: `Find "${want}" in this screenshot. Reply with JSON: found, and x and y of its centre on a 0 to 1000 scale. found is false if it is not there.` }] }],
         }),
         signal: AbortSignal.timeout(60000),
       })
       if (!res.ok) return null
-      const j = JSON.parse(String((await res.json())?.choices?.[0]?.message?.content ?? ''))
+      // Cloud models may wrap the JSON in prose or a code fence.
+      const j = JSON.parse(String((await res.json())?.choices?.[0]?.message?.content ?? '').match(/\{[\s\S]*\}/)?.[0] ?? '')
       const inside = (n: unknown): n is number => typeof n === 'number' && n >= 0 && n <= 1000
       return j.found === true && inside(j.x) && inside(j.y) ? { x: j.x / 1000, y: j.y / 1000 } : null
     } catch { return null }
